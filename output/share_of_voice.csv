@@ -1,0 +1,13 @@
+run_date,model,brand,answers_mentioning,total_questions
+2026-12-19,gemini-3.5-flash-lite,Mamaearth,8,25
+2026-12-19,gemini-3.5-flash-lite,Minimalist,19,25
+2026-12-19,gemini-3.5-flash-lite,Pilgrim,16,25
+2026-12-19,gemini-3.5-flash-lite,Plum,11,25
+2026-12-19,gemini-3.5-flash-lite,The Derma Co,2,25
+2026-12-19,gemini-3.5-flash-lite,WOW Skin Science,1,25
+2026-12-19,nvidia/nemotron-3-ultra-550b-a55b:free,Mamaearth,5,25
+2026-12-19,nvidia/nemotron-3-ultra-550b-a55b:free,Minimalist,7,25
+2026-12-19,nvidia/nemotron-3-ultra-550b-a55b:free,Pilgrim,7,25
+2026-12-19,nvidia/nemotron-3-ultra-550b-a55b:free,Plum,3,25
+2026-12-19,nvidia/nemotron-3-ultra-550b-a55b:free,The Derma Co,9,25
+2026-12-19,nvidia/nemotron-3-ultra-550b-a55b:free,WOW Skin Science,4,25
