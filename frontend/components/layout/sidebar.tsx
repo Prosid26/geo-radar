@@ -50,6 +50,11 @@ export function Sidebar({
 }: SidebarProps) {
   const pathname = usePathname();
 
+  // Auto-close mobile drawer on route change
+  React.useEffect(() => {
+    onCloseMobile();
+  }, [pathname]); // eslint-disable-line react-hooks/exhaustive-deps
+
   return (
     <>
       {mobileOpen && (

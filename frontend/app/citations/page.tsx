@@ -246,7 +246,52 @@ export default function CitationsPage() {
               )}
             </div>
 
-            <div className="w-full overflow-x-auto">
+            {/* Mobile (< md): Crisp Stacked Vertical Source-to-Outcome Breakdown */}
+            <div className="md:hidden divide-y divide-[var(--border-hairline)] border-y border-[var(--border-hairline)]">
+              {proofFlow.map((n) => {
+                const wonPct = n.total > 0 ? Math.round((n.won / n.total) * 100) : 0;
+                const isActive = categoryFilter === n.cat;
+                return (
+                  <button
+                    key={`mob-${n.cat}`}
+                    type="button"
+                    onClick={() => {
+                      setDomainFilter(null);
+                      setCategoryFilter((prev) => (prev === n.cat ? null : n.cat));
+                    }}
+                    className={`w-full py-3.5 px-2 text-left transition-colors ${
+                      isActive ? "bg-[var(--accent-spruce-tint)]" : ""
+                    }`}
+                  >
+                    <div className="flex items-baseline justify-between gap-2 text-xs">
+                      <span className="font-semibold text-[var(--text-primary)] truncate">
+                        {n.cat}
+                      </span>
+                      <span className="font-mono text-[10.5px] text-[var(--text-muted)] shrink-0 tabular-nums">
+                        {n.total} cites
+                      </span>
+                    </div>
+                    <div className="mt-2 flex h-2.5 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]">
+                      <div
+                        className="h-full"
+                        style={{ width: `${wonPct}%`, backgroundColor: teal }}
+                      />
+                      <div
+                        className="h-full"
+                        style={{ width: `${100 - wonPct}%`, backgroundColor: coral }}
+                      />
+                    </div>
+                    <div className="mt-1.5 flex items-center justify-between font-mono text-[10px] tabular-nums">
+                      <span style={{ color: teal }}>{n.won} Pilgrim won</span>
+                      <span style={{ color: coral }}>{n.missed} missed</span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Desktop (md+): Curved SVG Proof Flow Ribbon */}
+            <div className="hidden md:block w-full overflow-x-auto">
               <svg
                 viewBox={`0 0 760 ${svgH}`}
                 className="w-full min-w-[560px] h-auto"

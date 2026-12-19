@@ -12,9 +12,9 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import { AppShell } from "@/components/dashboard/app-shell";
+import { TopicBubbleMap, TopicBubbleDatum } from "@/components/ui/topic-bubble-map";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui/error-state";
-import { useTheme } from "@/components/ui/theme-provider";
 import {
   api,
   formatDateTime,
@@ -43,8 +43,6 @@ function deriveTheme(cluster: QuestionClusterItem): string {
 }
 
 export default function BuyerQuestionsPage() {
-  const { theme } = useTheme();
-  const isDark = theme === "dark";
   const cachedClusters = peekApiCache<QuestionClusterItem[]>("/api/questions?limit=100");
   const [clusters, setClusters] = React.useState<QuestionClusterItem[]>(
     cachedClusters ?? []
@@ -53,7 +51,6 @@ export default function BuyerQuestionsPage() {
   const [error, setError] = React.useState<string | null>(null);
   const [query, setQuery] = React.useState("");
   const [themeFilter, setThemeFilter] = React.useState<string | null>(null);
-  const [hoveredBubble, setHoveredBubble] = React.useState<string | null>(null);
   const [showDetails, setShowDetails] = React.useState(false);
   const [sortKey, setSortKey] = React.useState<SortKey>("mentions");
   const [sortDir, setSortDir] = React.useState<"asc" | "desc">("desc");
@@ -114,21 +111,43 @@ export default function BuyerQuestionsPage() {
     }
   };
 
-  const topicBreakdown = React.useMemo(() => {
-    const map = new Map<string, number>();
+  const bubbleTopics = React.useMemo<TopicBubbleDatum[]>(() => {
+    const map = new Map<
+      string,
+      { mentions: number; questionCount: number; topQ: string; topMentions: number }
+    >();
+    let totalMentions = 0;
     for (const c of clusters) {
       const t = deriveTheme(c);
-      map.set(t, (map.get(t) || 0) + c.mentions);
+      totalMentions += c.mentions;
+      const existing = map.get(t);
+      if (!existing) {
+        map.set(t, {
+          mentions: c.mentions,
+          questionCount: 1,
+          topQ: c.question,
+          topMentions: c.mentions,
+        });
+      } else {
+        existing.mentions += c.mentions;
+        existing.questionCount += 1;
+        if (c.mentions > existing.topMentions) {
+          existing.topQ = c.question;
+          existing.topMentions = c.mentions;
+        }
+      }
     }
-    const sorted = Array.from(map.entries())
-      .map(([theme, mentions]) => ({ theme, mentions }))
+    const denom = totalMentions || 1;
+    return Array.from(map.entries())
+      .map(([theme, info]) => ({
+        theme,
+        mentions: info.mentions,
+        pctOfSignals: Math.round((info.mentions / denom) * 100),
+        sampleQuestion: info.topQ,
+        questionCount: info.questionCount,
+      }))
       .sort((a, b) => b.mentions - a.mentions)
-      .slice(0, 6);
-    const maxMentions = sorted[0]?.mentions || 1;
-    return sorted.map((s) => ({
-      ...s,
-      widthPct: Math.max(8, Math.round((s.mentions / maxMentions) * 100)),
-    }));
+      .slice(0, 7);
   }, [clusters]);
 
   const maxClusterMentions = React.useMemo(
@@ -159,39 +178,6 @@ export default function BuyerQuestionsPage() {
     });
   }, [clusters, query, themeFilter, sortKey, sortDir]);
 
-  const bubbleNodes = React.useMemo(() => {
-    const paletteLight = ["#00767A", "#C5832B", "#CE5A48", "#3B5F66", "#5C767A", "#8C7758"];
-    const paletteDark = ["#26C6C1", "#E8AC54", "#E87A68", "#5A8A91", "#3B5F66", "#A9926E"];
-    const pal = isDark ? paletteDark : paletteLight;
-    // Balanced editorial constellation slots inside 820x250 viewBox (zero overlap)
-    const anchors = [
-      { cx: 410, cy: 126 },
-      { cx: 230, cy: 108 },
-      { cx: 590, cy: 112 },
-      { cx: 112, cy: 162 },
-      { cx: 708, cy: 158 },
-      { cx: 318, cy: 196 },
-      { cx: 506, cy: 196 },
-    ];
-    const maxMentions = topicBreakdown[0]?.mentions || 1;
-    return topicBreakdown.slice(0, 6).map((item, idx) => {
-      const r = Math.round(38 + Math.sqrt(item.mentions / maxMentions) * 34);
-      const pos = anchors[idx] || { cx: 410, cy: 126 };
-      const words = item.theme.split(" ");
-      const line1 = words.slice(0, 2).join(" ");
-      const line2 = words.slice(2, 4).join(" ");
-      return {
-        ...item,
-        cx: pos.cx,
-        cy: pos.cy,
-        r,
-        color: pal[idx % pal.length],
-        line1: line1.length > 16 ? `${line1.slice(0, 15)}…` : line1,
-        line2: line2.length > 15 ? `${line2.slice(0, 14)}…` : line2,
-      };
-    });
-  }, [topicBreakdown, isDark]);
-
   return (
     <AppShell
       title="Buyer Questions"
@@ -201,136 +187,13 @@ export default function BuyerQuestionsPage() {
     >
       {error && <ErrorState message={error} onRetry={loadData} />}
 
-      {/* Interactive "Customer Pain Bubble Map" */}
-      {bubbleNodes.length > 0 && (
-        <section className="border-b border-[var(--border-hairline)] pb-7">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="font-display text-xl font-medium tracking-[-0.02em] text-[var(--text-primary)]">
-                Customer Pain Bubble Map
-              </h2>
-              <p className="text-xs text-[var(--text-muted)]">
-                Bigger bubble = more shoppers asking · click any bubble to filter questions
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
-              {themeFilter ? (
-                <button
-                  type="button"
-                  onClick={() => setThemeFilter(null)}
-                  className="inline-flex items-center gap-1 rounded-full border border-[var(--accent-spruce-border)] bg-[var(--accent-spruce-tint)] px-3 py-1 font-mono text-[10.5px] font-medium text-[var(--accent-spruce)]"
-                >
-                  All Topics · Reset ({themeFilter}) <X className="h-3 w-3" />
-                </button>
-              ) : (
-                <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-[var(--text-muted)]">
-                  All Topics Active
-                </span>
-              )}
-            </div>
-          </div>
-
-          <div className="w-full overflow-x-auto">
-            <svg
-              viewBox="0 0 820 264"
-              className="mx-auto w-full min-w-[540px] max-w-[920px] h-auto"
-              role="img"
-              aria-label="Customer haircare topic bubble map"
-            >
-              {/* Faint editorial constellation hairlines */}
-              {bubbleNodes.slice(1).map((node) => (
-                <line
-                  key={`link-${node.theme}`}
-                  x1={bubbleNodes[0].cx}
-                  y1={bubbleNodes[0].cy}
-                  x2={node.cx}
-                  y2={node.cy}
-                  stroke={isDark ? "#1E3439" : "#E0DAD0"}
-                  strokeWidth="1"
-                  strokeDasharray="3 4"
-                />
-              ))}
-
-              {bubbleNodes.map((node) => {
-                const isSelected = themeFilter === node.theme;
-                const isHovered = hoveredBubble === node.theme;
-                const dimmed =
-                  (hoveredBubble !== null && !isHovered) ||
-                  (themeFilter !== null && !isSelected && hoveredBubble === null);
-                return (
-                  <g
-                    key={node.theme}
-                    onMouseEnter={() => setHoveredBubble(node.theme)}
-                    onMouseLeave={() => setHoveredBubble(null)}
-                    onClick={() =>
-                      setThemeFilter((prev) => (prev === node.theme ? null : node.theme))
-                    }
-                    style={{
-                      cursor: "pointer",
-                      transformOrigin: `${node.cx}px ${node.cy}px`,
-                      transform: isHovered || isSelected ? "scale(1.06)" : "scale(1)",
-                      opacity: dimmed ? 0.34 : 1,
-                      transition: "transform 220ms ease, opacity 220ms ease",
-                    }}
-                  >
-                    <circle
-                      cx={node.cx}
-                      cy={node.cy}
-                      r={node.r + (isSelected ? 5 : 0)}
-                      fill="none"
-                      stroke={node.color}
-                      strokeOpacity={isSelected ? 0.55 : 0.18}
-                      strokeWidth={isSelected ? 2 : 1}
-                    />
-                    <circle
-                      cx={node.cx}
-                      cy={node.cy}
-                      r={node.r}
-                      fill={node.color}
-                      fillOpacity={isDark ? 0.86 : 0.9}
-                    />
-                    <text
-                      x={node.cx}
-                      y={node.cy - (node.line2 ? 12 : 4)}
-                      textAnchor="middle"
-                      fill={isDark ? "#081113" : "#FFFFFF"}
-                      fontSize={node.r > 56 ? 11.5 : 10}
-                      fontWeight="600"
-                      style={{ fontFamily: "var(--font-sans)" }}
-                    >
-                      {node.line1}
-                    </text>
-                    {node.line2 && (
-                      <text
-                        x={node.cx}
-                        y={node.cy + 2}
-                        textAnchor="middle"
-                        fill={isDark ? "#081113" : "#FFFFFF"}
-                        fontSize={node.r > 56 ? 11 : 9.5}
-                        fontWeight="500"
-                        style={{ fontFamily: "var(--font-sans)" }}
-                      >
-                        {node.line2}
-                      </text>
-                    )}
-                    <text
-                      x={node.cx}
-                      y={node.cy + (node.line2 ? 19 : 14)}
-                      textAnchor="middle"
-                      fill={isDark ? "#081113" : "#FFFFFF"}
-                      fillOpacity={0.85}
-                      fontSize="10.5"
-                      fontWeight="600"
-                      style={{ fontFamily: "var(--font-mono)" }}
-                    >
-                      {node.mentions} posts
-                    </text>
-                  </g>
-                );
-              })}
-            </svg>
-          </div>
-        </section>
+      {/* Interactive Physics-Driven Bubble Map */}
+      {bubbleTopics.length > 0 && (
+        <TopicBubbleMap
+          topics={bubbleTopics}
+          selectedTheme={themeFilter}
+          onSelectTheme={setThemeFilter}
+        />
       )}
 
       {/* Search + Show Details Toggle */}
@@ -386,7 +249,7 @@ export default function BuyerQuestionsPage() {
                   key={c.id}
                   type="button"
                   onClick={() => openDrawer(c.id)}
-                  className="group flex w-full flex-col sm:flex-row sm:items-center sm:justify-between gap-3 py-4 px-2 -mx-2 text-left hover:bg-[var(--bg-subtle-soft)] transition-colors"
+                  className="group flex min-h-[44px] w-full flex-col sm:flex-row sm:items-center sm:justify-between gap-3 py-4 px-2 -mx-2 text-left hover:bg-[var(--bg-subtle-soft)] transition-colors"
                 >
                   <div className="min-w-0 flex-1">
                     <p className="text-[14px] font-medium text-[var(--text-primary)] leading-snug line-clamp-1 group-hover:text-[var(--accent-spruce)] transition-colors">
@@ -539,7 +402,7 @@ export default function BuyerQuestionsPage() {
             className="fixed inset-0 bg-black/45"
             onClick={() => setSelectedId(null)}
           />
-          <aside className="relative z-10 flex h-full w-full max-w-xl flex-col border-l border-[var(--border-hairline)] bg-[var(--bg-canvas)] shadow-2xl">
+          <aside className="relative z-10 flex h-full w-full sm:max-w-xl flex-col border-l border-[var(--border-hairline)] bg-[var(--bg-canvas)] shadow-2xl">
             <div className="flex items-start justify-between border-b border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 gap-4">
               <div className="min-w-0">
                 <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--accent-spruce)]">

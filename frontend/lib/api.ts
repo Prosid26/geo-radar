@@ -220,12 +220,12 @@ export interface PipelineRunItem {
 export type PipelineStep = "ingest" | "cluster" | "sov" | "content" | "run-all";
 
 // ---------------------------------------------------------------------------
-// Module-level + sessionStorage SWR GET cache & Cold-Start Retry Engine
+// Module-level + localStorage SWR GET cache, CDN Proxy & Cold-Start Retry
 // ---------------------------------------------------------------------------
 const GET_CACHE_TTL_MS = 120_000;
 const HEALTH_CACHE_TTL_MS = 30_000;
-const STALE_MAX_AGE_MS = 24 * 60 * 60 * 1000; // keep stale snapshots for 24h instant paint
-const SESSION_PREFIX = "geo_radar_swr_v1:";
+const STALE_MAX_AGE_MS = 48 * 60 * 60 * 1000; // keep stale snapshots for 48h instant paint
+const STORAGE_PREFIX = "geo_radar_swr_v2:";
 const MAX_RETRY_ATTEMPTS = 3;
 const REQUEST_TIMEOUT_MS = 25_000;
 
@@ -238,9 +238,9 @@ interface CacheEntry {
 const getCache = new Map<string, CacheEntry>();
 const inFlightRequests = new Map<string, Promise<unknown>>();
 let hasPrefetched = false;
-let sessionHydrated = false;
+let storageHydrated = false;
+let forceFreshNextBatch = false;
 
-// Cold-start waking backend state (subscribable by Header / AppShell)
 let wakingInFlight = 0;
 const wakingListeners = new Set<(waking: boolean) => void>();
 
@@ -261,16 +261,16 @@ export function subscribeWakingBackend(listener: (waking: boolean) => void): () 
   };
 }
 
-function hydrateFromSessionStorage(): void {
-  if (sessionHydrated || typeof window === "undefined") return;
-  sessionHydrated = true;
+function hydrateFromStorage(): void {
+  if (storageHydrated || typeof window === "undefined") return;
+  storageHydrated = true;
   try {
     const now = Date.now();
-    for (let i = 0; i < window.sessionStorage.length; i++) {
-      const key = window.sessionStorage.key(i);
-      if (!key || !key.startsWith(SESSION_PREFIX)) continue;
-      const path = key.slice(SESSION_PREFIX.length);
-      const raw = window.sessionStorage.getItem(key);
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const key = window.localStorage.key(i);
+      if (!key || !key.startsWith(STORAGE_PREFIX)) continue;
+      const path = key.slice(STORAGE_PREFIX.length);
+      const raw = window.localStorage.getItem(key);
       if (!raw) continue;
       const parsed = JSON.parse(raw) as CacheEntry;
       if (parsed && typeof parsed.savedAt === "number" && now - parsed.savedAt < STALE_MAX_AGE_MS) {
@@ -278,18 +278,18 @@ function hydrateFromSessionStorage(): void {
           getCache.set(path, parsed);
         }
       } else {
-        window.sessionStorage.removeItem(key);
+        window.localStorage.removeItem(key);
       }
     }
   } catch {
-    // ignore storage errors (e.g. private browsing quota)
+    // ignore storage errors (private browsing / quota)
   }
 }
 
-function persistToSessionStorage(path: string, entry: CacheEntry): void {
+function persistToStorage(path: string, entry: CacheEntry): void {
   if (typeof window === "undefined") return;
   try {
-    window.sessionStorage.setItem(`${SESSION_PREFIX}${path}`, JSON.stringify(entry));
+    window.localStorage.setItem(`${STORAGE_PREFIX}${path}`, JSON.stringify(entry));
   } catch {
     // ignore quota errors
   }
@@ -301,34 +301,31 @@ export function clearApiCache(): void {
   getCache.clear();
   inFlightRequests.clear();
   hasPrefetched = false;
+  forceFreshNextBatch = true;
   if (typeof window !== "undefined") {
     try {
       const keysToDelete: string[] = [];
-      for (let i = 0; i < window.sessionStorage.length; i++) {
-        const key = window.sessionStorage.key(i);
-        if (key && key.startsWith(SESSION_PREFIX)) {
+      for (let i = 0; i < window.localStorage.length; i++) {
+        const key = window.localStorage.key(i);
+        if (key && key.startsWith(STORAGE_PREFIX)) {
           keysToDelete.push(key);
         }
       }
-      keysToDelete.forEach((k) => window.sessionStorage.removeItem(k));
+      keysToDelete.forEach((k) => window.localStorage.removeItem(k));
     } catch {
       // ignore
     }
   }
+  // Reset bypass window cleanly after manual refresh requests dispatch
+  setTimeout(() => {
+    forceFreshNextBatch = false;
+  }, 1500);
 }
 
-/**
- * Populates the in-memory cache from sessionStorage on client mount.
- * Kept out of synchronous SSR hydration paths to avoid React hydration mismatches.
- */
 export function hydrateSessionCache(): void {
-  hydrateFromSessionStorage();
+  hydrateFromStorage();
 }
 
-/**
- * Returns in-memory cached data immediately for 0ms SPA tab switching
- * (safe for SSR-to-client hydration because sessionStorage is hydrated inside useEffect).
- */
 export function peekApiCache<T>(path: string): T | null {
   const entry = getCache.get(path);
   if (!entry) return null;
@@ -339,11 +336,8 @@ export function peekApiCache<T>(path: string): T | null {
   return entry.data as T;
 }
 
-/**
- * Reads a persisted SWR snapshot (memory or sessionStorage) inside client effects.
- */
 export function readSwrCache<T>(path: string): T | null {
-  hydrateFromSessionStorage();
+  hydrateFromStorage();
   return peekApiCache<T>(path);
 }
 
@@ -371,6 +365,13 @@ function isRetryableStatus(status: number): boolean {
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function buildProxyUrl(path: string, fresh: boolean): string {
+  // `/api/overview?x=1` -> `/api/proxy/overview?x=1`
+  const sub = path.replace(/^\/api\/?/, "");
+  const sep = sub.includes("?") ? "&" : "?";
+  return fresh ? `/api/proxy/${sub}${sep}fresh=1` : `/api/proxy/${sub}`;
 }
 
 async function fetchWithColdStartRetry(
@@ -434,16 +435,17 @@ async function fetchWithColdStartRetry(
 
 async function apiFetch<T>(
   path: string,
-  init?: RequestInit & { skipCache?: boolean; ttlMs?: number }
+  init?: RequestInit & { skipCache?: boolean; ttlMs?: number; fresh?: boolean }
 ): Promise<T> {
-  hydrateFromSessionStorage();
+  hydrateFromStorage();
 
   const method = (init?.method || "GET").toUpperCase();
   const isGet = method === "GET";
   const skipCache = Boolean(init?.skipCache);
+  const fresh = Boolean(init?.fresh) || forceFreshNextBatch;
   const ttlMs = init?.ttlMs ?? GET_CACHE_TTL_MS;
 
-  if (isGet && !skipCache) {
+  if (isGet && !skipCache && !fresh) {
     const entry = getCache.get(path);
     if (entry && Date.now() < entry.expiresAt) {
       return entry.data as T;
@@ -454,9 +456,30 @@ async function apiFetch<T>(
     }
   }
 
-  const url = `${API_BASE_URL}${path}`;
   const reqPromise = (async () => {
-    const res = await fetchWithColdStartRetry(url, init || {}, isGet);
+    const directUrl = `${API_BASE_URL}${path}`;
+    let res: Response;
+
+    if (isGet && !fresh && typeof window !== "undefined") {
+      // Standard read-only GETs route through Vercel CDN SWR proxy first
+      try {
+        const proxyRes = await fetch(buildProxyUrl(path, false), {
+          method: "GET",
+          headers: { Accept: "application/json" },
+        });
+        if (proxyRes.ok) {
+          res = proxyRes;
+        } else {
+          res = await fetchWithColdStartRetry(directUrl, init || {}, true);
+        }
+      } catch {
+        res = await fetchWithColdStartRetry(directUrl, init || {}, true);
+      }
+    } else {
+      // POST mutations & fresh=1 bypass go directly to backend API
+      res = await fetchWithColdStartRetry(directUrl, init || {}, isGet);
+    }
+
     if (!res.ok) {
       let detail = `HTTP ${res.status}`;
       try {
@@ -472,12 +495,12 @@ async function apiFetch<T>(
       const now = Date.now();
       const entry: CacheEntry = { data, expiresAt: now + ttlMs, savedAt: now };
       getCache.set(path, entry);
-      persistToSessionStorage(path, entry);
+      persistToStorage(path, entry);
     }
     return data;
   })();
 
-  if (isGet && !skipCache) {
+  if (isGet && !skipCache && !fresh) {
     inFlightRequests.set(path, reqPromise);
     try {
       return await reqPromise;
@@ -536,23 +559,40 @@ export function prefetchAllTabs(): void {
   if (typeof window === "undefined" || hasPrefetched) return;
   hasPrefetched = true;
 
-  void Promise.allSettled([
-    api.overview(),
-    api.questions(100),
-    api.sovSummary(),
-    api.sovCitations(300),
-    api.sovAnswers({ limit: 150 }),
-    api.opportunities(5),
-    api.opportunities(15),
-    api.pipelineRuns(5),
-    api.pipelineRuns(50),
-    api.contentList().then((drafts) => {
-      if (drafts.length > 0) {
-        return api.contentDetail(drafts[0].id);
-      }
-      return undefined;
-    }),
-  ]);
+  const runSequential = async () => {
+    const tasks: Array<() => Promise<unknown>> = [
+      () => api.overview(),
+      () => api.sovSummary(),
+      () => api.questions(100),
+      () => api.opportunities(5),
+      () => api.sovCitations(300),
+      () => api.sovAnswers({ limit: 150 }),
+      () => api.opportunities(15),
+      () => api.pipelineRuns(5),
+      () => api.pipelineRuns(50),
+      () =>
+        api.contentList().then((drafts) => {
+          if (drafts.length > 0) return api.contentDetail(drafts[0].id);
+          return undefined;
+        }),
+    ];
+
+    // Run 2 at a time so background prefetches never starve active requests on single-worker Render
+    for (let i = 0; i < tasks.length; i += 2) {
+      await Promise.allSettled(tasks.slice(i, i + 2).map((fn) => fn()));
+    }
+  };
+
+  setTimeout(() => {
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+    };
+    if (typeof win.requestIdleCallback === "function") {
+      win.requestIdleCallback(() => void runSequential(), { timeout: 2000 });
+    } else {
+      void runSequential();
+    }
+  }, 1200);
 }
 
 export function shortModelName(model: string): string {

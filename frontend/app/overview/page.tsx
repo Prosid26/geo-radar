@@ -461,7 +461,7 @@ export default function OverviewCommandCenterPage() {
       })()}
 
       {/* Open Full-Width Hairline KPI Band (zero floating card boxes) */}
-      <section className="grid border-y border-[var(--border-hairline)] sm:grid-cols-2 lg:grid-cols-6 divide-y sm:divide-y-0 lg:divide-x divide-[var(--border-hairline)]">
+      <section className="grid grid-cols-2 border-y border-[var(--border-hairline)] sm:grid-cols-3 lg:grid-cols-6 divide-y sm:divide-y-0 lg:divide-x divide-[var(--border-hairline)]">
         {loading && !overview ? (
           Array.from({ length: 5 }).map((_, i) => (
             <div

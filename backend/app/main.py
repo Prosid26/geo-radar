@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.api import api_router
@@ -51,6 +52,9 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan,
 )
+
+# GZip compression for JSON responses >= 500 bytes
+app.add_middleware(GZipMiddleware, minimum_size=500)
 
 # CORS (supports comma-separated FRONTEND_ORIGIN list)
 app.add_middleware(

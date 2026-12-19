@@ -340,9 +340,9 @@ function ContentComplianceInner() {
               Select a manuscript to read &amp; audit
             </p>
           </div>
-          <div className="divide-y divide-[var(--border-hairline)]">
+          <div className="flex gap-2 overflow-x-auto py-3 lg:py-0 lg:block lg:overflow-visible lg:divide-y lg:divide-[var(--border-hairline)]">
             {loading && drafts.length === 0 ? (
-              <div className="py-4 space-y-3">
+              <div className="py-4 space-y-3 w-full">
                 {Array.from({ length: 3 }).map((_, i) => (
                   <Skeleton key={i} className="h-16 w-full" />
                 ))}
@@ -355,10 +355,10 @@ function ContentComplianceInner() {
                   <button
                     key={d.id}
                     onClick={() => selectDraft(d.id)}
-                    className={`w-full px-3 py-4 text-left transition-colors ${
+                    className={`shrink-0 w-[230px] sm:w-[260px] lg:w-full rounded-md lg:rounded-none border lg:border-0 px-3 py-3 lg:py-4 text-left transition-colors ${
                       active
-                        ? "bg-[var(--accent-spruce-tint)] border-l-2 border-l-[var(--accent-spruce)]"
-                        : "hover:bg-[var(--bg-subtle-soft)] border-l-2 border-l-transparent"
+                        ? "border-[var(--accent-spruce-border)] bg-[var(--accent-spruce-tint)] lg:border-l-2 lg:border-l-[var(--accent-spruce)]"
+                        : "border-[var(--border-hairline)] bg-[var(--bg-surface)] lg:bg-transparent hover:bg-[var(--bg-subtle-soft)] lg:border-l-2 lg:border-l-transparent"
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
@@ -545,7 +545,7 @@ function ContentComplianceInner() {
             </div>
           )}
 
-          <div className="mx-auto max-w-[780px] py-10 lg:py-12">
+          <div className="mx-auto max-w-[780px] py-8 lg:py-12 overflow-x-auto break-words">
             {detailLoading || !selectedDetail ? (
               <div className="space-y-3">
                 <Skeleton className="h-8 w-3/4" />

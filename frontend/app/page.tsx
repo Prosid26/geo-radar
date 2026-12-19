@@ -167,7 +167,7 @@ export default function EditorialLandingPage() {
   }, [sov, geminiKey, nemotronKey]);
 
   return (
-    <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+    <div className="min-h-screen overflow-x-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
       {/* Minimal Editorial Top Bar */}
       <header className="border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)]">
         <div className="mx-auto flex h-16 max-w-[1320px] items-center justify-between px-5 lg:px-10">

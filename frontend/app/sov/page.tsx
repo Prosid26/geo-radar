@@ -201,11 +201,11 @@ function ShareOfVoiceInner() {
           <p className="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-[var(--text-muted)] mb-5">
             Top 3 Brand Podium · Live Share of Voice
           </p>
-          <div className="mx-auto grid max-w-3xl grid-cols-3 items-end gap-3 sm:gap-5 pt-4">
+          <div className="mx-auto grid max-w-3xl grid-cols-3 items-end gap-2 sm:gap-5 pt-4">
             {[
-              { item: scoreboard[1], rank: 2, heightClass: "h-[112px] sm:h-[128px]" },
-              { item: scoreboard[0], rank: 1, heightClass: "h-[156px] sm:h-[176px]" },
-              { item: scoreboard[2], rank: 3, heightClass: "h-[88px] sm:h-[100px]" },
+              { item: scoreboard[1], rank: 2, heightClass: "h-[104px] sm:h-[128px]" },
+              { item: scoreboard[0], rank: 1, heightClass: "h-[144px] sm:h-[176px]" },
+              { item: scoreboard[2], rank: 3, heightClass: "h-[82px] sm:h-[100px]" },
             ].map(({ item, rank, heightClass }) => {
               const isPilgrim = item.brand === "Pilgrim";
               const isSelected = focusedBrand === item.brand;
@@ -216,10 +216,10 @@ function ShareOfVoiceInner() {
                   onClick={() =>
                     setFocusedBrand((prev) => (prev === item.brand ? null : item.brand))
                   }
-                  className="group flex flex-col items-center text-center focus:outline-none"
+                  className="group flex flex-col items-center text-center min-w-0 px-0.5 focus:outline-none"
                 >
                   <span
-                    className={`mb-2 font-mono text-[11px] font-semibold tabular-nums rounded-full border px-2.5 py-0.5 ${
+                    className={`mb-2 font-mono text-[10px] sm:text-[11px] font-semibold tabular-nums rounded-full border px-2 sm:px-2.5 py-0.5 ${
                       isPilgrim
                         ? "border-[var(--accent-spruce-border)] bg-[var(--accent-spruce-tint)] text-[var(--accent-spruce)]"
                         : "border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
@@ -228,7 +228,7 @@ function ShareOfVoiceInner() {
                     {item.sovPct.toFixed(1)}%
                   </span>
                   <span
-                    className={`mb-2.5 text-[13px] sm:text-[14px] font-semibold truncate max-w-full ${
+                    className={`mb-2 text-[11px] sm:text-[14px] font-semibold truncate max-w-full ${
                       isPilgrim
                         ? "text-[var(--accent-spruce)]"
                         : "text-[var(--text-primary)] group-hover:text-[var(--accent-spruce)]"

@@ -61,12 +61,13 @@ export function Header({
           <button
             type="button"
             onClick={onOpenCommand}
-            className="inline-flex h-8 items-center gap-2 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 font-mono text-[10.5px] text-[var(--text-secondary)] hover:border-[var(--text-primary)] hover:text-[var(--text-primary)] transition-colors"
+            className="inline-flex h-8 w-8 sm:w-auto items-center justify-center gap-2 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] sm:px-2.5 font-mono text-[10.5px] text-[var(--text-secondary)] hover:border-[var(--text-primary)] hover:text-[var(--text-primary)] transition-colors"
             title="Quick jump (Ctrl/Cmd + K)"
+            aria-label="Open quick jump command palette"
           >
-            <Search className="h-3 w-3 text-[var(--text-muted)]" />
+            <Search className="h-3.5 w-3.5 sm:h-3 sm:w-3 text-[var(--text-muted)]" />
             <span className="hidden md:inline">Jump…</span>
-            <kbd className="rounded border border-[var(--border-hairline)] bg-[var(--bg-subtle-soft)] px-1 py-0.5 text-[9.5px] leading-none text-[var(--text-muted)]">
+            <kbd className="hidden sm:inline rounded border border-[var(--border-hairline)] bg-[var(--bg-subtle-soft)] px-1 py-0.5 text-[9.5px] leading-none text-[var(--text-muted)]">
               ⌘K
             </kbd>
           </button>
@@ -124,11 +125,12 @@ export function Header({
         <ThemeToggle />
 
         {onRefresh && (
-          <button
+            <button
             onClick={onRefresh}
             disabled={isRefreshing}
-            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 text-[11.5px] font-medium text-[var(--text-primary)] hover:border-[var(--text-primary)] disabled:opacity-50 transition-colors"
+            className="inline-flex h-8 w-8 sm:w-auto items-center justify-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] sm:px-2.5 text-[11.5px] font-medium text-[var(--text-primary)] hover:border-[var(--text-primary)] disabled:opacity-50 transition-colors"
             title="Clear cache and refresh live data (R)"
+            aria-label="Refresh live data"
           >
             <RefreshCw
               className={cn("h-3 w-3", isRefreshing && "animate-spin")}

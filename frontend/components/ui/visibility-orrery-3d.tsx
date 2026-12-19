@@ -167,26 +167,30 @@ export default function VisibilityOrrery3D({
       scene.background = bgTex;
       scene.fog = new THREE.FogExp2(isDark ? 0x0b191c : 0xe6e1d7, isDark ? 0.032 : 0.02);
 
-    const width = container.clientWidth || 560;
-    const height = container.clientHeight || (compact ? 320 : 440);
+    const isMobile = window.innerWidth < 768;
+    const width = container.clientWidth || (isMobile ? 340 : 560);
+    const height = container.clientHeight || (isMobile ? 280 : compact ? 320 : 440);
 
     const baseCamY = compact ? 3.2 : 3.35;
-    const baseCamZ = compact ? 9.6 : 9.1;
+    const baseCamZ = isMobile ? 10.6 : compact ? 9.6 : 9.1;
     const camera = new THREE.PerspectiveCamera(36, width / height, 0.1, 100);
     camera.position.set(0, baseCamY, baseCamZ);
     camera.lookAt(0, 1.25, 0);
 
     const renderer = new THREE.WebGLRenderer({
-      antialias: true,
+      antialias: !isMobile,
       alpha: false,
-      powerPreference: "high-performance",
+      powerPreference: isMobile ? "default" : "high-performance",
     });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 2));
     renderer.setSize(width, height);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = isDark ? 1.18 : 1.04;
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.enabled = !isMobile;
+    if (!isMobile) {
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    }
+    renderer.domElement.style.touchAction = "pan-y";
     container.innerHTML = "";
     container.appendChild(renderer.domElement);
 
@@ -548,7 +552,8 @@ export default function VisibilityOrrery3D({
     }
 
     // --- Ambient Signals: Gently Rising Fine Gold / Spruce Dust Particles ---
-    const pCount = Math.max(40, Math.min(320, Math.round(signalCount || 260)));
+    const rawCount = Math.max(40, Math.min(320, Math.round(signalCount || 260)));
+    const pCount = isMobile ? Math.max(32, Math.round(rawCount / 2)) : rawCount;
     const pPositions = new Float32Array(pCount * 3);
     const pColors = new Float32Array(pCount * 3);
     const pMeta = new Float32Array(pCount * 3);
@@ -812,7 +817,8 @@ export default function VisibilityOrrery3D({
       };
     };
 
-    // Defer WebGL init until browser idle so initial hydration & LCP stay instantaneous
+    // Only initialize WebGL when the container enters the viewport + browser is idle
+    let started = false;
     let idleId: number | null = null;
     let timeoutId: ReturnType<typeof setTimeout> | null = null;
     const win = window as Window & {
@@ -820,14 +826,30 @@ export default function VisibilityOrrery3D({
       cancelIdleCallback?: (id: number) => void;
     };
 
-    if (typeof win.requestIdleCallback === "function") {
-      idleId = win.requestIdleCallback(initScene, { timeout: 250 });
-    } else {
-      timeoutId = setTimeout(initScene, 50);
-    }
+    const scheduleInit = () => {
+      if (started || cancelled) return;
+      started = true;
+      if (typeof win.requestIdleCallback === "function") {
+        idleId = win.requestIdleCallback(initScene, { timeout: 250 });
+      } else {
+        timeoutId = setTimeout(initScene, 50);
+      }
+    };
+
+    const entryObserver = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          entryObserver.disconnect();
+          scheduleInit();
+        }
+      },
+      { rootMargin: "120px" }
+    );
+    entryObserver.observe(container);
 
     return () => {
       cancelled = true;
+      entryObserver.disconnect();
       if (idleId !== null && typeof win.cancelIdleCallback === "function") {
         win.cancelIdleCallback(idleId);
       }
@@ -868,7 +890,11 @@ export default function VisibilityOrrery3D({
       {/* WebGL Canvas Host */}
       <div
         ref={containerRef}
-        className={compact ? "h-[320px] w-full" : "h-[380px] sm:h-[440px] w-full"}
+        className={
+          compact
+            ? "h-[260px] sm:h-[320px] w-full touch-pan-y"
+            : "h-[280px] sm:h-[380px] lg:h-[440px] w-full touch-pan-y"
+        }
       />
 
       {/* Always-Visible Bottom Readout & Minimal Hint */}
