@@ -1,7 +1,9 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import * as THREE from "three";
+import { ArrowUpRight } from "lucide-react";
 import { BrandSovSummary } from "@/lib/api";
 import { useTheme } from "@/components/ui/theme-provider";
 
@@ -146,18 +148,24 @@ export default function VisibilityOrrery3D({
     const container = containerRef.current;
     if (!container) return;
 
-    const geometries: THREE.BufferGeometry[] = [];
-    const materials: THREE.Material[] = [];
-    const textures: THREE.Texture[] = [];
+    let cancelled = false;
+    let cleanupScene: (() => void) | null = null;
 
-    const scene = new THREE.Scene();
-    const bgTex = createBackdropTexture(
-      isDark ? "#11272B" : "#EFECE4",
-      isDark ? "#071113" : "#DDD7CB"
-    );
-    textures.push(bgTex);
-    scene.background = bgTex;
-    scene.fog = new THREE.FogExp2(isDark ? 0x0b191c : 0xe6e1d7, isDark ? 0.032 : 0.02);
+    const initScene = () => {
+      if (cancelled || !container) return;
+
+      const geometries: THREE.BufferGeometry[] = [];
+      const materials: THREE.Material[] = [];
+      const textures: THREE.Texture[] = [];
+
+      const scene = new THREE.Scene();
+      const bgTex = createBackdropTexture(
+        isDark ? "#11272B" : "#EFECE4",
+        isDark ? "#071113" : "#DDD7CB"
+      );
+      textures.push(bgTex);
+      scene.background = bgTex;
+      scene.fog = new THREE.FogExp2(isDark ? 0x0b191c : 0xe6e1d7, isDark ? 0.032 : 0.02);
 
     const width = container.clientWidth || 560;
     const height = container.clientHeight || (compact ? 320 : 440);
@@ -786,21 +794,47 @@ export default function VisibilityOrrery3D({
     };
     animate();
 
+      cleanupScene = () => {
+        cancelAnimationFrame(rafId);
+        resizeObserver.disconnect();
+        io.disconnect();
+        renderer.domElement.removeEventListener("pointerdown", onPointerDown);
+        renderer.domElement.removeEventListener("pointermove", onPointerMove);
+        renderer.domElement.removeEventListener("pointerup", onPointerUp);
+        renderer.domElement.removeEventListener("pointerleave", onPointerLeave);
+        geometries.forEach((g) => g.dispose());
+        materials.forEach((m) => m.dispose());
+        textures.forEach((t) => t.dispose());
+        renderer.dispose();
+        if (renderer.domElement.parentNode === container) {
+          container.removeChild(renderer.domElement);
+        }
+      };
+    };
+
+    // Defer WebGL init until browser idle so initial hydration & LCP stay instantaneous
+    let idleId: number | null = null;
+    let timeoutId: ReturnType<typeof setTimeout> | null = null;
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+
+    if (typeof win.requestIdleCallback === "function") {
+      idleId = win.requestIdleCallback(initScene, { timeout: 250 });
+    } else {
+      timeoutId = setTimeout(initScene, 50);
+    }
+
     return () => {
-      cancelAnimationFrame(rafId);
-      resizeObserver.disconnect();
-      io.disconnect();
-      renderer.domElement.removeEventListener("pointerdown", onPointerDown);
-      renderer.domElement.removeEventListener("pointermove", onPointerMove);
-      renderer.domElement.removeEventListener("pointerup", onPointerUp);
-      renderer.domElement.removeEventListener("pointerleave", onPointerLeave);
-      geometries.forEach((g) => g.dispose());
-      materials.forEach((m) => m.dispose());
-      textures.forEach((t) => t.dispose());
-      renderer.dispose();
-      if (renderer.domElement.parentNode === container) {
-        container.removeChild(renderer.domElement);
+      cancelled = true;
+      if (idleId !== null && typeof win.cancelIdleCallback === "function") {
+        win.cancelIdleCallback(idleId);
       }
+      if (timeoutId !== null) {
+        clearTimeout(timeoutId);
+      }
+      cleanupScene?.();
     };
   }, [brandsKey, compact, isDark]);
 
@@ -817,7 +851,7 @@ export default function VisibilityOrrery3D({
 
   return (
     <div
-      className={`relative overflow-hidden rounded-lg border border-[var(--border-hairline)] transition-colors ${
+      className={`relative overflow-hidden transition-colors ${
         isDark ? "bg-[#071113]" : "bg-[#EAE5DA]"
       } ${className}`}
     >
@@ -889,6 +923,17 @@ export default function VisibilityOrrery3D({
             >
               {displayReadout.mentions}/{displayReadout.total} answers
             </span>
+            <Link
+              href={`/sov?brand=${encodeURIComponent(displayReadout.brand)}`}
+              className={`inline-flex items-center gap-0.5 border-l pl-2 font-mono text-[10px] font-medium transition-colors ${
+                isDark
+                  ? "border-[#2C4A50] text-[#26C6C1] hover:text-[#F1F6F5]"
+                  : "border-[#0E2023]/15 text-[#00767A] hover:text-[#0E2023]"
+              }`}
+              title={`Inspect ${displayReadout.brand} in Share of Voice`}
+            >
+              Audit <ArrowUpRight className="h-3 w-3" />
+            </Link>
             {pinnedBrand === displayReadout.brand && (
               <span
                 className={`rounded border px-1 py-0.5 font-mono text-[8.5px] uppercase tracking-[0.06em] ${

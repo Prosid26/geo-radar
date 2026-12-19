@@ -237,3 +237,56 @@ body {
 .markdown-body td {
   color: var(--text-secondary);
 }
+
+/* Lightweight GPU-friendly SVG data-journalism motion */
+@keyframes flowDash {
+  from {
+    stroke-dashoffset: 24;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.flow-dash {
+  stroke-dasharray: 6 6;
+  animation: flowDash 1.4s linear infinite;
+}
+
+@keyframes pulseRing {
+  0% {
+    transform: scale(1);
+    opacity: 0.48;
+  }
+  100% {
+    transform: scale(1.42);
+    opacity: 0;
+  }
+}
+
+.pulse-ring {
+  transform-origin: center;
+  animation: pulseRing 2.6s ease-out infinite;
+}
+
+@keyframes sealDraw {
+  from {
+    stroke-dashoffset: 164;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.seal-ring {
+  stroke-dasharray: 164;
+  animation: sealDraw 0.9s ease-out forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flow-dash,
+  .pulse-ring,
+  .seal-ring {
+    animation: none;
+  }
+}

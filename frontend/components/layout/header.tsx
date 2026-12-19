@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { cn } from "@/lib/utils";
-import { Menu, RefreshCw, Clock } from "lucide-react";
+import { Menu, RefreshCw, Clock, Search, Loader2 } from "lucide-react";
 import { formatDateTime } from "@/lib/api";
 import { ThemeToggle } from "@/components/ui/theme-provider";
 
@@ -12,9 +12,11 @@ interface HeaderProps {
   sidebarCollapsed: boolean;
   onMenuClick: () => void;
   backendStatus: "connected" | "disconnected" | "checking";
+  isWaking?: boolean;
   lastRunAt: string | null;
   onRefresh?: () => void;
   isRefreshing?: boolean;
+  onOpenCommand?: () => void;
 }
 
 export function Header({
@@ -22,21 +24,23 @@ export function Header({
   sidebarCollapsed,
   onMenuClick,
   backendStatus,
+  isWaking = false,
   lastRunAt,
   onRefresh,
   isRefreshing,
+  onOpenCommand,
 }: HeaderProps) {
   return (
     <header
       className={cn(
-        "fixed top-0 right-0 z-30 flex h-16 items-center justify-between border-b border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 lg:px-7 transition-all duration-200 left-0",
+        "fixed top-0 right-0 z-30 flex h-14 items-center justify-between border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-4 lg:px-8 transition-all duration-200 left-0",
         sidebarCollapsed ? "lg:left-[72px]" : "lg:left-64"
       )}
     >
       <div className="flex items-center gap-3 min-w-0">
         <button
           onClick={onMenuClick}
-          className="lg:hidden flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-[var(--border-hairline)] text-[var(--text-secondary)] hover:border-[var(--text-primary)] hover:text-[var(--text-primary)]"
+          className="lg:hidden flex h-8 w-8 shrink-0 items-center justify-center border border-[var(--border-hairline)] text-[var(--text-secondary)] hover:border-[var(--text-primary)] hover:text-[var(--text-primary)] rounded-md"
           aria-label="Open menu"
         >
           <Menu className="h-4 w-4" />
@@ -53,7 +57,22 @@ export function Header({
       </div>
 
       <div className="flex items-center gap-2 shrink-0">
-        <div className="hidden xl:flex items-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 py-1.5 font-mono text-[10.5px] text-[var(--text-secondary)]">
+        {onOpenCommand && (
+          <button
+            type="button"
+            onClick={onOpenCommand}
+            className="inline-flex h-8 items-center gap-2 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 font-mono text-[10.5px] text-[var(--text-secondary)] hover:border-[var(--text-primary)] hover:text-[var(--text-primary)] transition-colors"
+            title="Quick jump (Ctrl/Cmd + K)"
+          >
+            <Search className="h-3 w-3 text-[var(--text-muted)]" />
+            <span className="hidden md:inline">Jump…</span>
+            <kbd className="rounded border border-[var(--border-hairline)] bg-[var(--bg-subtle-soft)] px-1 py-0.5 text-[9.5px] leading-none text-[var(--text-muted)]">
+              ⌘K
+            </kbd>
+          </button>
+        )}
+
+        <div className="hidden xl:flex items-center gap-1.5 border-l border-[var(--border-hairline)] pl-3 pr-1 font-mono text-[10.5px] text-[var(--text-secondary)]">
           <Clock className="h-3 w-3 text-[var(--text-muted)]" />
           <span className="uppercase text-[9.5px] tracking-[0.05em] text-[var(--text-muted)]">
             Last run
@@ -65,25 +84,36 @@ export function Header({
 
         <div
           className={cn(
-            "inline-flex items-center gap-2 rounded-md border px-2.5 py-1.5 font-mono text-[10.5px] font-medium",
-            backendStatus === "connected" &&
+            "inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 font-mono text-[10.5px] font-medium",
+            isWaking &&
+              "border-[var(--accent-ochre-border)] bg-[var(--accent-ochre-tint)] text-[var(--accent-ochre)]",
+            !isWaking &&
+              backendStatus === "connected" &&
               "border-[var(--accent-spruce-border)] bg-[var(--accent-spruce-tint)] text-[var(--accent-spruce)]",
-            backendStatus === "disconnected" &&
+            !isWaking &&
+              backendStatus === "disconnected" &&
               "border-[var(--accent-terracotta-border)] bg-[var(--accent-terracotta-tint)] text-[var(--accent-terracotta)]",
-            backendStatus === "checking" &&
+            !isWaking &&
+              backendStatus === "checking" &&
               "border-[var(--accent-ochre-border)] bg-[var(--accent-ochre-tint)] text-[var(--accent-ochre)]"
           )}
         >
-          <span
-            className={cn(
-              "h-1.5 w-1.5 rounded-full",
-              backendStatus === "connected" && "bg-[var(--accent-spruce)]",
-              backendStatus === "disconnected" && "bg-[var(--accent-terracotta)]",
-              backendStatus === "checking" && "bg-[var(--accent-ochre)]"
-            )}
-          />
+          {isWaking ? (
+            <Loader2 className="h-2.5 w-2.5 animate-spin" />
+          ) : (
+            <span
+              className={cn(
+                "h-1.5 w-1.5 rounded-full",
+                backendStatus === "connected" && "bg-[var(--accent-spruce)]",
+                backendStatus === "disconnected" && "bg-[var(--accent-terracotta)]",
+                backendStatus === "checking" && "bg-[var(--accent-ochre)]"
+              )}
+            />
+          )}
           <span className="hidden sm:inline">
-            {backendStatus === "connected"
+            {isWaking
+              ? "Waking API…"
+              : backendStatus === "connected"
               ? "Live Postgres"
               : backendStatus === "disconnected"
               ? "API Offline"
@@ -97,8 +127,8 @@ export function Header({
           <button
             onClick={onRefresh}
             disabled={isRefreshing}
-            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 text-[11.5px] font-medium text-[var(--text-primary)] hover:border-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-50 transition-colors"
-            title="Clear cache and refresh live data"
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 text-[11.5px] font-medium text-[var(--text-primary)] hover:border-[var(--text-primary)] disabled:opacity-50 transition-colors"
+            title="Clear cache and refresh live data (R)"
           >
             <RefreshCw
               className={cn("h-3 w-3", isRefreshing && "animate-spin")}

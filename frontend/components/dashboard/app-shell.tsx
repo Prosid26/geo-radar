@@ -3,13 +3,16 @@
 import * as React from "react";
 import { Sidebar } from "@/components/layout/sidebar";
 import { Header } from "@/components/layout/header";
+import { CommandPalette } from "@/components/ui/command-palette";
 import { cn } from "@/lib/utils";
 import {
   api,
   BackendStatus,
   clearApiCache,
+  hydrateSessionCache,
   peekHeaderStatus,
   prefetchAllTabs,
+  subscribeWakingBackend,
 } from "@/lib/api";
 
 interface AppShellProps {
@@ -29,6 +32,8 @@ export function AppShell({
 }: AppShellProps) {
   const [sidebarCollapsed, setSidebarCollapsed] = React.useState(false);
   const [mobileOpen, setMobileOpen] = React.useState(false);
+  const [commandOpen, setCommandOpen] = React.useState(false);
+
   const initialHeader = peekHeaderStatus();
   const [backendStatus, setBackendStatus] = React.useState<BackendStatus>(
     initialHeader.backendStatus
@@ -36,8 +41,23 @@ export function AppShell({
   const [lastRunAt, setLastRunAt] = React.useState<string | null>(
     initialHeader.lastRunAt
   );
+  const [isWaking, setIsWaking] = React.useState<boolean>(initialHeader.isWaking);
 
   React.useEffect(() => {
+    const unsub = subscribeWakingBackend(setIsWaking);
+    return unsub;
+  }, []);
+
+  React.useEffect(() => {
+    hydrateSessionCache();
+    const hydratedHeader = peekHeaderStatus();
+    if (hydratedHeader.backendStatus !== "checking") {
+      setBackendStatus(hydratedHeader.backendStatus);
+    }
+    if (hydratedHeader.lastRunAt) {
+      setLastRunAt(hydratedHeader.lastRunAt);
+    }
+
     let active = true;
     const poll = async () => {
       try {
@@ -88,20 +108,28 @@ export function AppShell({
         sidebarCollapsed={sidebarCollapsed}
         onMenuClick={() => setMobileOpen(true)}
         backendStatus={backendStatus}
+        isWaking={isWaking}
         lastRunAt={lastRunAt}
         onRefresh={onRefresh ? handleRefresh : undefined}
         isRefreshing={isRefreshing}
+        onOpenCommand={() => setCommandOpen(true)}
+      />
+
+      <CommandPalette
+        open={commandOpen}
+        onOpenChange={setCommandOpen}
+        onRefresh={onRefresh ? handleRefresh : undefined}
       />
 
       <main
         className={cn(
-          "pt-16 min-h-screen transition-all duration-200",
+          "pt-14 min-h-screen transition-all duration-200",
           sidebarCollapsed ? "lg:pl-[72px]" : "lg:pl-64"
         )}
       >
-        <div className="mx-auto max-w-[1440px] p-4 lg:p-7 space-y-6">
-          <div className="border-b border-[var(--border-hairline)] pb-4">
-            <h1 className="font-display text-[28px] sm:text-[32px] font-medium leading-[1.12] tracking-[-0.025em] text-[var(--text-primary)]">
+        <div className="mx-auto max-w-[1440px] px-5 py-7 lg:px-9 lg:py-8 space-y-8">
+          <div className="border-b border-[var(--border-hairline)] pb-5">
+            <h1 className="font-display text-[30px] sm:text-[34px] font-medium leading-[1.1] tracking-[-0.025em] text-[var(--text-primary)]">
               {title}
             </h1>
             {subtitle && (

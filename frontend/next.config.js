@@ -4,6 +4,20 @@ const nextConfig = {
   images: {
     remotePatterns: [],
   },
+  async redirects() {
+    return [
+      {
+        source: "/dashboard",
+        destination: "/overview",
+        permanent: false,
+      },
+      {
+        source: "/radar",
+        destination: "/overview",
+        permanent: false,
+      },
+    ];
+  },
   async rewrites() {
     return [
       {

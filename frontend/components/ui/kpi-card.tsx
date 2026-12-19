@@ -1,4 +1,6 @@
 import * as React from "react";
+import Link from "next/link";
+import { ArrowUpRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface KpiCardProps {
@@ -10,6 +12,7 @@ interface KpiCardProps {
   icon?: React.ReactNode;
   highlight?: boolean;
   hero?: boolean;
+  href?: string;
   children?: React.ReactNode;
 }
 
@@ -21,7 +24,7 @@ const TONE_MAP = {
   ochre:
     "bg-[var(--accent-ochre-tint)] text-[var(--accent-ochre)] border-[var(--accent-ochre-border)]",
   neutral:
-    "bg-[var(--bg-subtle)] text-[var(--text-secondary)] border-[var(--border-hairline)]",
+    "bg-[var(--bg-subtle-soft)] text-[var(--text-secondary)] border-[var(--border-hairline)]",
 };
 
 export function KpiCard({
@@ -33,21 +36,13 @@ export function KpiCard({
   icon,
   highlight = false,
   hero = false,
+  href,
   children,
 }: KpiCardProps) {
   const isAccent = highlight || hero;
 
-  return (
-    <div
-      className={cn(
-        "relative flex flex-col justify-between overflow-hidden rounded-lg border p-4 transition-colors apothecary-card",
-        hero
-          ? "border-[var(--accent-spruce-border-strong)] lg:col-span-2 p-5"
-          : isAccent
-          ? "border-[var(--accent-spruce-border-strong)]"
-          : "hover:border-[var(--border-hover)]"
-      )}
-    >
+  const inner = (
+    <>
       {hero && (
         <span
           aria-hidden="true"
@@ -65,17 +60,22 @@ export function KpiCard({
           >
             {title}
           </span>
-          {icon && (
-            <div
-              className={
-                isAccent
-                  ? "text-[var(--accent-spruce)]"
-                  : "text-[var(--text-muted)]"
-              }
-            >
-              {icon}
-            </div>
-          )}
+          <div className="flex items-center gap-1.5">
+            {icon && (
+              <span
+                className={
+                  isAccent
+                    ? "text-[var(--accent-spruce)]"
+                    : "text-[var(--text-muted)]"
+                }
+              >
+                {icon}
+              </span>
+            )}
+            {href && (
+              <ArrowUpRight className="h-3.5 w-3.5 text-[var(--text-muted)] opacity-60 transition-all group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[var(--accent-spruce)] group-hover:opacity-100" />
+            )}
+          </div>
         </div>
 
         <div className={cn("flex flex-wrap items-baseline gap-2.5", hero ? "mt-2" : "mt-2.5")}>
@@ -83,10 +83,10 @@ export function KpiCard({
             className={cn(
               "leading-none font-semibold tracking-tight tabular-nums",
               hero
-                ? "font-display text-[36px] sm:text-[40px] font-medium tracking-[-0.03em] text-[var(--accent-spruce)]"
+                ? "font-display text-[36px] sm:text-[42px] font-medium tracking-[-0.03em] text-[var(--accent-spruce)]"
                 : isAccent
                 ? "font-mono text-[26px] text-[var(--accent-spruce)]"
-                : "font-mono text-[25px] text-[var(--text-primary)]"
+                : "font-mono text-[26px] text-[var(--text-primary)]"
             )}
           >
             {value}
@@ -111,6 +111,22 @@ export function KpiCard({
           {subtitle}
         </p>
       )}
-    </div>
+    </>
   );
+
+  const cellClasses = cn(
+    "group relative flex h-full flex-col justify-between px-4 py-5 transition-colors",
+    hero && "lg:col-span-2 lg:px-6 bg-[var(--bg-subtle-soft)]",
+    href && "hover:bg-[var(--bg-subtle-soft)] cursor-pointer"
+  );
+
+  if (href) {
+    return (
+      <Link href={href} className={cellClasses}>
+        {inner}
+      </Link>
+    );
+  }
+
+  return <div className={cellClasses}>{inner}</div>;
 }

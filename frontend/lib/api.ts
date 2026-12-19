@@ -220,13 +220,80 @@ export interface PipelineRunItem {
 export type PipelineStep = "ingest" | "cluster" | "sov" | "content" | "run-all";
 
 // ---------------------------------------------------------------------------
-// Module-level TTL GET cache (120s default, 30s for health/header) + dedupe
+// Module-level + sessionStorage SWR GET cache & Cold-Start Retry Engine
 // ---------------------------------------------------------------------------
 const GET_CACHE_TTL_MS = 120_000;
 const HEALTH_CACHE_TTL_MS = 30_000;
-const getCache = new Map<string, { data: unknown; expiresAt: number }>();
+const STALE_MAX_AGE_MS = 24 * 60 * 60 * 1000; // keep stale snapshots for 24h instant paint
+const SESSION_PREFIX = "geo_radar_swr_v1:";
+const MAX_RETRY_ATTEMPTS = 3;
+const REQUEST_TIMEOUT_MS = 25_000;
+
+interface CacheEntry {
+  data: unknown;
+  expiresAt: number;
+  savedAt: number;
+}
+
+const getCache = new Map<string, CacheEntry>();
 const inFlightRequests = new Map<string, Promise<unknown>>();
 let hasPrefetched = false;
+let sessionHydrated = false;
+
+// Cold-start waking backend state (subscribable by Header / AppShell)
+let wakingInFlight = 0;
+const wakingListeners = new Set<(waking: boolean) => void>();
+
+function notifyWaking(): void {
+  const active = wakingInFlight > 0;
+  wakingListeners.forEach((fn) => fn(active));
+}
+
+export function getIsWakingBackend(): boolean {
+  return wakingInFlight > 0;
+}
+
+export function subscribeWakingBackend(listener: (waking: boolean) => void): () => void {
+  wakingListeners.add(listener);
+  listener(getIsWakingBackend());
+  return () => {
+    wakingListeners.delete(listener);
+  };
+}
+
+function hydrateFromSessionStorage(): void {
+  if (sessionHydrated || typeof window === "undefined") return;
+  sessionHydrated = true;
+  try {
+    const now = Date.now();
+    for (let i = 0; i < window.sessionStorage.length; i++) {
+      const key = window.sessionStorage.key(i);
+      if (!key || !key.startsWith(SESSION_PREFIX)) continue;
+      const path = key.slice(SESSION_PREFIX.length);
+      const raw = window.sessionStorage.getItem(key);
+      if (!raw) continue;
+      const parsed = JSON.parse(raw) as CacheEntry;
+      if (parsed && typeof parsed.savedAt === "number" && now - parsed.savedAt < STALE_MAX_AGE_MS) {
+        if (!getCache.has(path)) {
+          getCache.set(path, parsed);
+        }
+      } else {
+        window.sessionStorage.removeItem(key);
+      }
+    }
+  } catch {
+    // ignore storage errors (e.g. private browsing quota)
+  }
+}
+
+function persistToSessionStorage(path: string, entry: CacheEntry): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.setItem(`${SESSION_PREFIX}${path}`, JSON.stringify(entry));
+  } catch {
+    // ignore quota errors
+  }
+}
 
 export type BackendStatus = "connected" | "disconnected" | "checking";
 
@@ -234,21 +301,56 @@ export function clearApiCache(): void {
   getCache.clear();
   inFlightRequests.clear();
   hasPrefetched = false;
+  if (typeof window !== "undefined") {
+    try {
+      const keysToDelete: string[] = [];
+      for (let i = 0; i < window.sessionStorage.length; i++) {
+        const key = window.sessionStorage.key(i);
+        if (key && key.startsWith(SESSION_PREFIX)) {
+          keysToDelete.push(key);
+        }
+      }
+      keysToDelete.forEach((k) => window.sessionStorage.removeItem(k));
+    } catch {
+      // ignore
+    }
+  }
 }
 
+/**
+ * Populates the in-memory cache from sessionStorage on client mount.
+ * Kept out of synchronous SSR hydration paths to avoid React hydration mismatches.
+ */
+export function hydrateSessionCache(): void {
+  hydrateFromSessionStorage();
+}
+
+/**
+ * Returns in-memory cached data immediately for 0ms SPA tab switching
+ * (safe for SSR-to-client hydration because sessionStorage is hydrated inside useEffect).
+ */
 export function peekApiCache<T>(path: string): T | null {
   const entry = getCache.get(path);
   if (!entry) return null;
-  if (Date.now() >= entry.expiresAt) {
+  if (Date.now() - entry.savedAt >= STALE_MAX_AGE_MS) {
     getCache.delete(path);
     return null;
   }
   return entry.data as T;
 }
 
+/**
+ * Reads a persisted SWR snapshot (memory or sessionStorage) inside client effects.
+ */
+export function readSwrCache<T>(path: string): T | null {
+  hydrateFromSessionStorage();
+  return peekApiCache<T>(path);
+}
+
 export function peekHeaderStatus(): {
   backendStatus: BackendStatus;
   lastRunAt: string | null;
+  isWaking: boolean;
 } {
   const health = peekApiCache<HealthResponse>("/api/health");
   const runs = peekApiCache<PipelineRunItem[]>("/api/pipeline-runs?limit=1");
@@ -259,22 +361,92 @@ export function peekHeaderStatus(): {
         : "disconnected"
       : "checking",
     lastRunAt: runs && runs.length > 0 ? runs[0].started_at : null,
+    isWaking: getIsWakingBackend(),
   };
+}
+
+function isRetryableStatus(status: number): boolean {
+  return status === 502 || status === 503 || status === 504;
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function fetchWithColdStartRetry(
+  url: string,
+  init: RequestInit,
+  allowRetry: boolean
+): Promise<Response> {
+  const maxAttempts = allowRetry ? MAX_RETRY_ATTEMPTS : 1;
+  let lastError: unknown;
+  let markedWaking = false;
+
+  try {
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+      try {
+        const res = await fetch(url, {
+          ...init,
+          cache: "no-store",
+          signal: controller.signal,
+          headers: {
+            "Content-Type": "application/json",
+            ...(init?.headers || {}),
+          },
+        });
+        clearTimeout(timeoutId);
+
+        if (allowRetry && isRetryableStatus(res.status) && attempt < maxAttempts) {
+          if (!markedWaking) {
+            markedWaking = true;
+            wakingInFlight++;
+            notifyWaking();
+          }
+          await sleep(1200 * Math.pow(2, attempt - 1));
+          continue;
+        }
+        return res;
+      } catch (err) {
+        clearTimeout(timeoutId);
+        lastError = err;
+        if (allowRetry && attempt < maxAttempts) {
+          if (!markedWaking) {
+            markedWaking = true;
+            wakingInFlight++;
+            notifyWaking();
+          }
+          await sleep(1200 * Math.pow(2, attempt - 1));
+          continue;
+        }
+        throw err;
+      }
+    }
+    throw lastError ?? new Error("Network request failed");
+  } finally {
+    if (markedWaking) {
+      wakingInFlight = Math.max(0, wakingInFlight - 1);
+      notifyWaking();
+    }
+  }
 }
 
 async function apiFetch<T>(
   path: string,
   init?: RequestInit & { skipCache?: boolean; ttlMs?: number }
 ): Promise<T> {
+  hydrateFromSessionStorage();
+
   const method = (init?.method || "GET").toUpperCase();
   const isGet = method === "GET";
   const skipCache = Boolean(init?.skipCache);
   const ttlMs = init?.ttlMs ?? GET_CACHE_TTL_MS;
 
   if (isGet && !skipCache) {
-    const cached = peekApiCache<T>(path);
-    if (cached !== null) {
-      return cached;
+    const entry = getCache.get(path);
+    if (entry && Date.now() < entry.expiresAt) {
+      return entry.data as T;
     }
     const existing = inFlightRequests.get(path);
     if (existing) {
@@ -284,14 +456,7 @@ async function apiFetch<T>(
 
   const url = `${API_BASE_URL}${path}`;
   const reqPromise = (async () => {
-    const res = await fetch(url, {
-      ...init,
-      cache: "no-store",
-      headers: {
-        "Content-Type": "application/json",
-        ...(init?.headers || {}),
-      },
-    });
+    const res = await fetchWithColdStartRetry(url, init || {}, isGet);
     if (!res.ok) {
       let detail = `HTTP ${res.status}`;
       try {
@@ -304,7 +469,10 @@ async function apiFetch<T>(
     }
     const data = (await res.json()) as T;
     if (isGet && !skipCache) {
-      getCache.set(path, { data, expiresAt: Date.now() + ttlMs });
+      const now = Date.now();
+      const entry: CacheEntry = { data, expiresAt: now + ttlMs, savedAt: now };
+      getCache.set(path, entry);
+      persistToSessionStorage(path, entry);
     }
     return data;
   })();
@@ -368,7 +536,6 @@ export function prefetchAllTabs(): void {
   if (typeof window === "undefined" || hasPrefetched) return;
   hasPrefetched = true;
 
-  // Fire-and-forget warm-up for all 6 tabs so first clicks are instant
   void Promise.allSettled([
     api.overview(),
     api.questions(100),
@@ -454,4 +621,3 @@ export function safeParseJson(raw: string | null | undefined): Record<string, un
     return {};
   }
 }
-

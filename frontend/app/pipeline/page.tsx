@@ -9,6 +9,10 @@ import {
   Loader2,
   KeyRound,
   RefreshCw,
+  MessageSquareText,
+  Layers,
+  Sparkles,
+  BookOpenCheck,
 } from "lucide-react";
 import { AppShell } from "@/components/dashboard/app-shell";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -17,9 +21,11 @@ import {
   api,
   clearApiCache,
   formatDateTime,
+  OverviewResponse,
   peekApiCache,
   PipelineRunItem,
   PipelineStep,
+  readSwrCache,
   safeParseJson,
 } from "@/lib/api";
 
@@ -83,7 +89,9 @@ function extractRunMetrics(run: PipelineRunItem): ParsedRunMetrics {
 
 export default function PipelineSchedulePage() {
   const cachedRuns = peekApiCache<PipelineRunItem[]>("/api/pipeline-runs?limit=50");
+  const cachedOv = peekApiCache<OverviewResponse>("/api/overview");
   const [runs, setRuns] = React.useState<PipelineRunItem[]>(cachedRuns ?? []);
+  const [overview, setOverview] = React.useState<OverviewResponse | null>(cachedOv);
   const [loading, setLoading] = React.useState(!cachedRuns);
   const [error, setError] = React.useState<string | null>(null);
 
@@ -95,13 +103,20 @@ export default function PipelineSchedulePage() {
   } | null>(null);
 
   const loadData = React.useCallback(async () => {
-    if (!peekApiCache("/api/pipeline-runs?limit=50")) setLoading(true);
+    const swrRuns = readSwrCache<PipelineRunItem[]>("/api/pipeline-runs?limit=50");
+    const swrOv = readSwrCache<OverviewResponse>("/api/overview");
+    if (swrRuns) setRuns(swrRuns);
+    if (swrOv) setOverview(swrOv);
+    if (!swrRuns) setLoading(true);
     setError(null);
     try {
-      const data = await api.pipelineRuns(50);
+      const [data, ov] = await Promise.all([api.pipelineRuns(50), api.overview()]);
       setRuns(data);
+      setOverview(ov);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load pipeline history");
+      if (!swrRuns) {
+        setError(e instanceof Error ? e.message : "Failed to load pipeline history");
+      }
     } finally {
       setLoading(false);
     }
@@ -140,8 +155,116 @@ export default function PipelineSchedulePage() {
     >
       {error && <ErrorState message={error} onRetry={loadData} />}
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        <div className="lg:col-span-2 apothecary-card rounded-lg p-5 lg:p-6 space-y-4">
+      {/* 4-Stage Visual Live Pipeline Diagram */}
+      <section className="border-b border-[var(--border-hairline)] pb-8">
+        <div className="mb-5 flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="font-display text-xl font-medium tracking-[-0.02em] text-[var(--text-primary)]">
+            4-Stage Live Pipeline
+          </h2>
+          <span className="font-mono text-[10.5px] text-[var(--accent-spruce)]">
+            Runs weekly every Monday · Safe to re-run (no duplicates)
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1fr_auto_1fr_auto_1fr_auto_1fr] items-center gap-4 lg:gap-2">
+          {[
+            {
+              step: "1. Collect Reddit",
+              icon: MessageSquareText,
+              metric: overview ? `${overview.counts.source_posts} posts` : "—",
+              done: (overview?.counts.source_posts ?? 0) > 0,
+              note: "Deduplicated threads",
+            },
+            {
+              step: "2. Group Questions",
+              icon: Layers,
+              metric: overview ? `${overview.counts.question_clusters} groups` : "—",
+              done: (overview?.counts.question_clusters ?? 0) > 0,
+              note: "Ranked by demand",
+            },
+            {
+              step: "3. Query AI Models",
+              icon: Sparkles,
+              metric: overview ? `${overview.counts.model_answers} answers` : "—",
+              done: (overview?.counts.model_answers ?? 0) > 0,
+              note: "Gemini & Nemotron",
+            },
+            {
+              step: "4. Draft & Verify",
+              icon: BookOpenCheck,
+              metric: overview
+                ? `${overview.counts.compliance_passed_drafts}/${overview.counts.content_drafts} safe`
+                : "—",
+              done:
+                (overview?.counts.content_drafts ?? 0) > 0 &&
+                overview?.counts.compliance_passed_drafts ===
+                  overview?.counts.content_drafts,
+              note: "2-layer claim audit",
+            },
+          ].map((stage, idx) => {
+            const Icon = stage.icon;
+            return (
+              <React.Fragment key={stage.step}>
+                <div className="flex items-start gap-3 py-2">
+                  <div
+                    className={`relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full border ${
+                      stage.done
+                        ? "border-[var(--accent-spruce-border)] bg-[var(--accent-spruce-tint)] text-[var(--accent-spruce)]"
+                        : "border-[var(--border-hairline)] bg-[var(--bg-subtle-soft)] text-[var(--text-muted)]"
+                    }`}
+                  >
+                    {stage.done && (
+                      <span
+                        aria-hidden="true"
+                        className="pulse-ring pointer-events-none absolute inset-0 rounded-full border border-[var(--accent-spruce)]"
+                      />
+                    )}
+                    <Icon className="h-5 w-5" />
+                    {stage.done && (
+                      <span className="absolute -right-0.5 -bottom-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-[var(--accent-spruce)] text-[var(--btn-primary-text)]">
+                        <CheckCircle2 className="h-3 w-3" />
+                      </span>
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[12.5px] font-semibold text-[var(--text-primary)]">
+                      {stage.step}
+                    </p>
+                    <p className="font-mono text-[13px] font-semibold text-[var(--accent-spruce)] tabular-nums">
+                      {stage.metric}
+                    </p>
+                    <p className="text-[10.5px] text-[var(--text-muted)]">{stage.note}</p>
+                  </div>
+                </div>
+                {idx < 3 && (
+                  <div className="hidden lg:flex items-center justify-center px-1 text-[var(--accent-spruce)]" aria-hidden="true">
+                    <svg width="42" height="14" viewBox="0 0 42 14" fill="none">
+                      <path
+                        d="M1 7H35"
+                        stroke="currentColor"
+                        strokeWidth="1.5"
+                        strokeLinecap="round"
+                        className="flow-dash"
+                        opacity="0.75"
+                      />
+                      <path
+                        d="M31 2.5L36.5 7L31 11.5"
+                        stroke="currentColor"
+                        strokeWidth="1.5"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                  </div>
+                )}
+              </React.Fragment>
+            );
+          })}
+        </div>
+      </section>
+
+      <section className="grid gap-8 border-b border-[var(--border-hairline)] pb-8 lg:grid-cols-3 lg:gap-0 lg:divide-x divide-[var(--border-hairline)]">
+        <div className="lg:col-span-2 lg:pr-8 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div>
               <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--accent-spruce)]">
@@ -209,27 +332,27 @@ export default function PipelineSchedulePage() {
           )}
         </div>
 
-        <div className="apothecary-card rounded-lg p-5 lg:p-6 flex flex-col justify-between">
+        <div className="lg:pl-8 flex flex-col justify-between">
           <div>
             <div className="flex items-center gap-2">
               <CalendarClock className="h-4 w-4 text-[var(--accent-spruce)]" />
-              <h2 className="font-display text-lg font-medium tracking-[-0.015em] text-[var(--text-primary)]">
+              <h2 className="font-display text-xl font-medium tracking-[-0.02em] text-[var(--text-primary)]">
                 Weekly Schedule
               </h2>
             </div>
             <p className="mt-1 font-mono text-[10px] text-[var(--text-muted)]">
               .github/workflows/weekly-pipeline.yml
             </p>
-            <div className="mt-4 space-y-2 text-[11px] font-mono">
-              <div className="flex items-center justify-between rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 py-2">
+            <div className="mt-4 divide-y divide-[var(--border-hairline)] border-y border-[var(--border-hairline)] text-[11px] font-mono">
+              <div className="flex items-center justify-between py-2.5">
                 <span className="text-[var(--text-muted)]">CRON (UTC)</span>
                 <span className="text-[var(--text-primary)]">0 6 * * 1</span>
               </div>
-              <div className="flex items-center justify-between rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 py-2">
+              <div className="flex items-center justify-between py-2.5">
                 <span className="text-[var(--text-muted)]">IST WINDOW</span>
                 <span className="text-[var(--text-primary)]">Mon 11:30 AM</span>
               </div>
-              <div className="flex items-center justify-between rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 py-2">
+              <div className="flex items-center justify-between py-2.5">
                 <span className="text-[var(--text-muted)]">DISPATCH</span>
                 <span className="rounded border border-[var(--accent-spruce-border)] bg-[var(--accent-spruce-tint)] px-1.5 py-0.5 text-[9.5px] text-[var(--accent-spruce)]">
                   ENABLED
@@ -241,12 +364,12 @@ export default function PipelineSchedulePage() {
             Archives <code className="font-mono text-[var(--text-secondary)]">output/</code> CSVs &amp; Markdown drafts on every run.
           </p>
         </div>
-      </div>
+      </section>
 
-      <div className="apothecary-card rounded-lg overflow-hidden">
-        <div className="flex items-center justify-between border-b border-[var(--border-hairline)] px-5 py-4">
+      <section>
+        <div className="flex items-center justify-between border-b border-[var(--border-hairline)] pb-4">
           <div>
-            <h2 className="font-display text-lg font-medium tracking-[-0.015em] text-[var(--text-primary)]">
+            <h2 className="font-display text-xl font-medium tracking-[-0.02em] text-[var(--text-primary)]">
               Pipeline Run Audit Log ({runs.length})
             </h2>
             <p className="text-xs text-[var(--text-muted)]">
@@ -265,7 +388,7 @@ export default function PipelineSchedulePage() {
         </div>
 
         {loading && runs.length === 0 ? (
-          <div className="p-5 space-y-3">
+          <div className="py-5 space-y-3">
             {Array.from({ length: 6 }).map((_, i) => (
               <Skeleton key={i} className="h-12 w-full" />
             ))}
@@ -273,7 +396,7 @@ export default function PipelineSchedulePage() {
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="border-b border-[var(--border-hairline)] bg-[var(--bg-subtle)] font-mono text-[10px] uppercase tracking-[0.08em] text-[var(--text-muted)]">
+              <thead className="border-b border-[var(--border-hairline)] font-mono text-[10px] uppercase tracking-[0.08em] text-[var(--text-muted)]">
                 <tr>
                   <th className="px-5 py-3 font-medium">Run / Step</th>
                   <th className="px-3 py-3 font-medium">Status</th>
@@ -377,7 +500,7 @@ export default function PipelineSchedulePage() {
             </table>
           </div>
         )}
-      </div>
+      </section>
     </AppShell>
   );
 }

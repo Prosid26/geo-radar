@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useSearchParams } from "next/navigation";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import {
@@ -12,6 +13,8 @@ import {
   ZAxis,
   Tooltip,
   CartesianGrid,
+  ReferenceLine,
+  Cell,
 } from "recharts";
 import {
   ShieldCheck,
@@ -23,6 +26,7 @@ import {
   FileText,
 } from "lucide-react";
 import { AppShell } from "@/components/dashboard/app-shell";
+import { ChartTooltip } from "@/components/ui/chart-tooltip";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui/error-state";
 import { useTheme } from "@/components/ui/theme-provider";
@@ -32,6 +36,7 @@ import {
   ContentDraftItem,
   OpportunityItem,
   peekApiCache,
+  readSwrCache,
 } from "@/lib/api";
 
 const DRAFT_LABELS: Record<string, string> = {
@@ -40,7 +45,9 @@ const DRAFT_LABELS: Record<string, string> = {
   comparison: "Buyer's Guide",
 };
 
-export default function ContentCompliancePage() {
+function ContentComplianceInner() {
+  const searchParams = useSearchParams();
+  const clusterParam = searchParams.get("cluster");
   const { theme } = useTheme();
   const isDark = theme === "dark";
 
@@ -64,7 +71,7 @@ export default function ContentCompliancePage() {
 
   const selectDraft = React.useCallback(async (id: string) => {
     setSelectedId(id);
-    const cached = peekApiCache<ContentDraftDetail>(`/api/content/${id}`);
+    const cached = readSwrCache<ContentDraftDetail>(`/api/content/${id}`);
     if (cached) {
       setSelectedDetail(cached);
       setDetailLoading(false);
@@ -82,9 +89,12 @@ export default function ContentCompliancePage() {
   }, []);
 
   const loadData = React.useCallback(async () => {
-    const hasAll = Boolean(
-      peekApiCache("/api/opportunities?limit=15") && peekApiCache("/api/content")
-    );
+    const swrOpps = readSwrCache<OpportunityItem[]>("/api/opportunities?limit=15");
+    const swrDrafts = readSwrCache<ContentDraftItem[]>("/api/content");
+    if (swrOpps) setOpps(swrOpps);
+    if (swrDrafts) setDrafts(swrDrafts);
+
+    const hasAll = Boolean(swrOpps && swrDrafts);
     if (!hasAll) setLoading(true);
     setError(null);
     try {
@@ -95,29 +105,55 @@ export default function ContentCompliancePage() {
       setOpps(op);
       setDrafts(dr);
       if (dr.length > 0) {
-        await selectDraft(dr[0].id);
+        const matched = clusterParam
+          ? dr.find((d) => d.cluster_id === clusterParam)
+          : undefined;
+        await selectDraft((matched ?? dr[0]).id);
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load content studio");
+      if (!hasAll) {
+        setError(e instanceof Error ? e.message : "Failed to load content studio");
+      }
     } finally {
       setLoading(false);
     }
-  }, [selectDraft]);
+  }, [selectDraft, clusterParam]);
 
   React.useEffect(() => {
     loadData();
   }, [loadData]);
 
+  // React to deep-link `?cluster=<id>` changes when drafts are already loaded
+  React.useEffect(() => {
+    if (!clusterParam || drafts.length === 0) return;
+    const matched = drafts.find((d) => d.cluster_id === clusterParam);
+    if (matched && matched.id !== selectedId) {
+      void selectDraft(matched.id);
+    }
+  }, [clusterParam, drafts, selectedId, selectDraft]);
+
   const scatterData = React.useMemo(
     () =>
-      opps.map((o) => ({
-        name: o.cluster_label || o.canonical_question.slice(0, 35),
-        demand: o.reddit_mentions,
-        gap: Math.round(o.gap_score * 100),
-        score: o.opportunity_score,
-      })),
-    [opps]
+      opps.map((o) => {
+        const matchingDraft = drafts.find((d) => d.cluster_id === o.cluster_id);
+        return {
+          clusterId: o.cluster_id,
+          draftId: matchingDraft?.id ?? null,
+          name: o.cluster_label || o.canonical_question.slice(0, 40),
+          demand: o.reddit_mentions,
+          gap: Math.round(o.gap_score * 100),
+          score: o.opportunity_score,
+          hasDraft: Boolean(matchingDraft),
+        };
+      }),
+    [opps, drafts]
   );
+
+  const demandMedian = React.useMemo(() => {
+    if (scatterData.length === 0) return 10;
+    const sorted = [...scatterData].map((d) => d.demand).sort((a, b) => a - b);
+    return sorted[Math.floor(sorted.length / 2)] || 10;
+  }, [scatterData]);
 
   const handleCopy = async () => {
     if (!selectedDetail) return;
@@ -153,6 +189,13 @@ export default function ContentCompliancePage() {
   const totalViolations =
     (regexCheck?.violations?.length ?? 0) + (llmCheck?.violations?.length ?? 0);
   const exampleUrls = (selectedDetail?.metadata?.example_urls as string[]) || [];
+  const wordCount = selectedDetail?.content
+    ? selectedDetail.content.trim().split(/\s+/).filter(Boolean).length
+    : 0;
+  const matchedOpp = selectedDetail?.cluster_id
+    ? opps.find((o) => o.cluster_id === selectedDetail.cluster_id)
+    : undefined;
+  const bothPassed = Boolean(regexCheck?.passed && llmCheck?.passed);
 
   return (
     <AppShell
@@ -163,20 +206,28 @@ export default function ContentCompliancePage() {
     >
       {error && <ErrorState message={error} onRetry={loadData} />}
 
-      <div className="grid gap-6 lg:grid-cols-5">
-        <div className="lg:col-span-3 apothecary-card rounded-lg p-5 lg:p-6">
-          <h2 className="font-display text-lg font-medium tracking-[-0.015em] text-[var(--text-primary)]">
-            Opportunity Matrix
-          </h2>
-          <p className="text-xs text-[var(--text-muted)] mb-4">
-            Reddit demand mentions (X) vs Pilgrim SoV Gap % (Y) — upper-right indicates highest priority
-          </p>
+      {/* Open Hairline Split: Quadrant Opportunity Matrix + Manuscript List */}
+      <section className="grid gap-8 border-b border-[var(--border-hairline)] pb-8 lg:grid-cols-5 lg:gap-0 lg:divide-x divide-[var(--border-hairline)]">
+        <div className="lg:col-span-3 lg:pr-8">
+          <div className="flex flex-wrap items-baseline justify-between gap-2 mb-4">
+            <div>
+              <h2 className="font-display text-xl font-medium tracking-[-0.02em] text-[var(--text-primary)]">
+                Opportunity Matrix
+              </h2>
+              <p className="text-xs text-[var(--text-muted)]">
+                Demand mentions (X) vs Pilgrim SoV Gap % (Y) · teal dots open their matching draft
+              </p>
+            </div>
+            <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-[var(--accent-terracotta)]">
+              Upper-Right = High Priority
+            </span>
+          </div>
           {loading && scatterData.length === 0 ? (
-            <Skeleton className="h-[250px] w-full" />
+            <Skeleton className="h-[280px] w-full" />
           ) : (
-            <div className="h-[250px] w-full">
+            <div className="h-[280px] w-full">
               <ResponsiveContainer width="100%" height="100%">
-                <ScatterChart margin={{ top: 10, right: 16, left: -10, bottom: 10 }}>
+                <ScatterChart margin={{ top: 18, right: 20, left: -10, bottom: 12 }}>
                   <CartesianGrid
                     stroke={isDark ? "#1E3439" : "#E6E0D6"}
                     strokeDasharray="3 3"
@@ -196,60 +247,93 @@ export default function ContentCompliancePage() {
                     dataKey="gap"
                     name="SoV Gap"
                     unit="%"
-                    domain={[0, 105]}
+                    domain={[0, 108]}
                     stroke={isDark ? "#9DB3B6" : "#475B5E"}
                     fontSize={10.5}
                     axisLine={false}
                     tickLine={false}
                     fontFamily="var(--font-mono)"
                   />
-                  <ZAxis type="number" dataKey="score" range={[70, 260]} name="Score" />
+                  <ZAxis type="number" dataKey="demand" range={[70, 320]} name="Volume" />
+                  <ReferenceLine
+                    x={demandMedian}
+                    stroke={isDark ? "#2C4A50" : "#C9C1B4"}
+                    strokeDasharray="4 4"
+                  />
+                  <ReferenceLine
+                    y={70}
+                    stroke={isDark ? "#E87A68" : "#CE5A48"}
+                    strokeDasharray="4 4"
+                    strokeOpacity={0.65}
+                    label={{
+                      value: "High Priority →",
+                      position: "insideTopRight",
+                      fill: isDark ? "#E87A68" : "#CE5A48",
+                      fontSize: 10,
+                      fontFamily: "var(--font-mono)",
+                    }}
+                  />
                   <Tooltip
                     cursor={{
                       strokeDasharray: "3 3",
                       stroke: isDark ? "#2C4A50" : "#C9C1B4",
                     }}
-                    contentStyle={{
-                      backgroundColor: isDark ? "#0B1618" : "#FFFFFF",
-                      borderColor: isDark ? "#2C4A50" : "#E0DAD0",
-                      borderRadius: "6px",
-                      fontSize: "12px",
-                      color: isDark ? "#F1F6F5" : "#0E2023",
-                      fontFamily: "var(--font-mono)",
-                      boxShadow: isDark
-                        ? "0 8px 24px rgba(0,0,0,0.48)"
-                        : "0 6px 20px rgba(14,32,35,0.08)",
-                    }}
-                    itemStyle={{
-                      color: isDark ? "#F1F6F5" : "#0E2023",
-                      fontFamily: "var(--font-mono)",
-                      fontSize: 12,
-                    }}
-                    labelStyle={{
-                      color: isDark ? "#9DB3B6" : "#475B5E",
-                      fontWeight: 600,
-                      marginBottom: 4,
-                    }}
-                    formatter={(value: number, name: string) => [
-                      name === "SoV Gap" ? `${value}%` : value,
-                      name,
-                    ]}
-                    labelFormatter={() => "Opportunity"}
+                    content={
+                      <ChartTooltip
+                        labelFormatter={(_, payload) =>
+                          String(payload[0]?.payload?.name || "Opportunity")
+                        }
+                        valueFormatter={(v, name) =>
+                          name === "SoV Gap" ? `${v}%` : `${v}`
+                        }
+                        metaFormatter={(p) =>
+                          `Score ${Number(p.score ?? 0).toFixed(1)}${
+                            p.hasDraft ? " · click dot to open draft" : ""
+                          }`
+                        }
+                      />
+                    }
                   />
                   <Scatter
                     data={scatterData}
-                    fill={isDark ? "#E87A68" : "#CE5A48"}
-                    fillOpacity={0.88}
-                  />
+                    onClick={(point: { payload?: { draftId?: string | null } }) => {
+                      const dId = point?.payload?.draftId;
+                      if (dId) void selectDraft(dId);
+                    }}
+                    style={{ cursor: "pointer" }}
+                  >
+                    {scatterData.map((entry) => {
+                      const isSelected = Boolean(
+                        entry.draftId && entry.draftId === selectedId
+                      );
+                      return (
+                        <Cell
+                          key={entry.clusterId}
+                          fill={
+                            isSelected || entry.hasDraft
+                              ? isDark
+                                ? "#26C6C1"
+                                : "#00767A"
+                              : isDark
+                              ? "#E87A68"
+                              : "#CE5A48"
+                          }
+                          fillOpacity={isSelected ? 1 : entry.hasDraft ? 0.92 : 0.78}
+                          stroke={isSelected ? (isDark ? "#F1F6F5" : "#0E2023") : "none"}
+                          strokeWidth={isSelected ? 2 : 0}
+                        />
+                      );
+                    })}
+                  </Scatter>
                 </ScatterChart>
               </ResponsiveContainer>
             </div>
           )}
         </div>
 
-        <div className="lg:col-span-2 apothecary-card rounded-lg overflow-hidden">
-          <div className="border-b border-[var(--border-hairline)] px-5 py-4">
-            <h2 className="font-display text-lg font-medium tracking-[-0.015em] text-[var(--text-primary)]">
+        <div className="lg:col-span-2 lg:pl-8">
+          <div className="border-b border-[var(--border-hairline)] pb-4">
+            <h2 className="font-display text-xl font-medium tracking-[-0.02em] text-[var(--text-primary)]">
               Publish-Ready Drafts ({drafts.length})
             </h2>
             <p className="text-xs text-[var(--text-muted)]">
@@ -258,7 +342,7 @@ export default function ContentCompliancePage() {
           </div>
           <div className="divide-y divide-[var(--border-hairline)]">
             {loading && drafts.length === 0 ? (
-              <div className="p-4 space-y-3">
+              <div className="py-4 space-y-3">
                 {Array.from({ length: 3 }).map((_, i) => (
                   <Skeleton key={i} className="h-16 w-full" />
                 ))}
@@ -271,10 +355,10 @@ export default function ContentCompliancePage() {
                   <button
                     key={d.id}
                     onClick={() => selectDraft(d.id)}
-                    className={`w-full px-5 py-4 text-left transition-colors ${
+                    className={`w-full px-3 py-4 text-left transition-colors ${
                       active
                         ? "bg-[var(--accent-spruce-tint)] border-l-2 border-l-[var(--accent-spruce)]"
-                        : "hover:bg-[var(--bg-subtle)] border-l-2 border-l-transparent"
+                        : "hover:bg-[var(--bg-subtle-soft)] border-l-2 border-l-transparent"
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
@@ -306,68 +390,162 @@ export default function ContentCompliancePage() {
             )}
           </div>
         </div>
-      </div>
+      </section>
 
+      {/* Open Editorial Manuscript Canvas */}
       {selectedId && (
-        <div className="apothecary-card rounded-lg overflow-clip">
-          <div className="sticky top-16 z-20 flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-[var(--border-hairline)] bg-[var(--bg-surface)] px-5 py-4">
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2 font-mono text-[10.5px]">
-                <span className="inline-flex items-center gap-1 rounded border border-[var(--accent-spruce-border)] bg-[var(--accent-spruce-tint)] px-2 py-0.5 text-[var(--accent-spruce)]">
-                  <ShieldCheck className="h-3 w-3" />
-                  Regex: {regexCheck?.passed ? "Passed" : regexCheck ? "Failed" : "Pending"}
-                </span>
-                <span className="inline-flex items-center gap-1 rounded border border-[var(--accent-spruce-border)] bg-[var(--accent-spruce-tint)] px-2 py-0.5 text-[var(--accent-spruce)]">
-                  <ShieldCheck className="h-3 w-3" />
-                  LLM: {llmCheck?.passed ? "Passed" : llmCheck ? "Failed" : "Pending"}
-                </span>
-                <span className="rounded border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[var(--text-secondary)] tabular-nums">
-                  {totalViolations} Violations
-                </span>
+        <section>
+          {/* Visual Compliance Shield: Animated Seal + Redline Before/After + Glance Actions */}
+          <div className="sticky top-14 z-20 border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)] py-5">
+            <div className="grid gap-6 lg:grid-cols-12 items-center">
+              {/* Left: Circular SVG 100% Verified Seal */}
+              <div className="lg:col-span-3 flex items-center gap-3.5">
+                <div className="relative h-16 w-16 shrink-0">
+                  <svg viewBox="0 0 64 64" className="h-full w-full" aria-hidden="true">
+                    <circle
+                      cx="32"
+                      cy="32"
+                      r="26"
+                      fill="none"
+                      stroke={isDark ? "#1E3439" : "#E0DAD0"}
+                      strokeWidth="4"
+                    />
+                    <circle
+                      cx="32"
+                      cy="32"
+                      r="26"
+                      fill="none"
+                      stroke={
+                        bothPassed
+                          ? isDark
+                            ? "#26C6C1"
+                            : "#00767A"
+                          : isDark
+                          ? "#E8AC54"
+                          : "#C5832B"
+                      }
+                      strokeWidth="4"
+                      strokeLinecap="round"
+                      transform="rotate(-90 32 32)"
+                      className="seal-ring"
+                    />
+                    {bothPassed ? (
+                      <path
+                        d="M22 33L29 40L43 25"
+                        fill="none"
+                        stroke={isDark ? "#26C6C1" : "#00767A"}
+                        strokeWidth="4"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    ) : (
+                      <path
+                        d="M32 22V34M32 41V42"
+                        fill="none"
+                        stroke={isDark ? "#E8AC54" : "#C5832B"}
+                        strokeWidth="4"
+                        strokeLinecap="round"
+                      />
+                    )}
+                  </svg>
+                </div>
+                <div className="min-w-0">
+                  <p className="font-mono text-[10px] uppercase tracking-[0.1em] text-[var(--accent-spruce)]">
+                    {bothPassed ? "100% Verified" : "In Review"}
+                  </p>
+                  <p className="font-display text-lg font-medium leading-tight text-[var(--text-primary)]">
+                    {bothPassed ? "Safe to Publish" : "Needs Review"}
+                  </p>
+                  <p className="mt-0.5 font-mono text-[10px] text-[var(--text-muted)] tabular-nums">
+                    {totalViolations} issues found
+                  </p>
+                </div>
               </div>
-              {selectedDetail?.target_url && (
-                <a
-                  href={selectedDetail.target_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="mt-2 inline-flex items-center gap-1 font-mono text-[10.5px] text-[var(--accent-spruce)] hover:underline underline-offset-4"
-                >
-                  Target: {selectedDetail.target_url}
-                  <ExternalLink className="h-3 w-3" />
-                </a>
-              )}
-            </div>
 
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                onClick={handleCopy}
-                disabled={!selectedDetail}
-                className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--text-primary)] disabled:opacity-50 transition-colors"
-              >
-                {copied ? (
-                  <>
-                    <Check className="h-3.5 w-3.5 text-[var(--accent-spruce)]" />
-                    Copied
-                  </>
-                ) : (
-                  <>
-                    <Copy className="h-3.5 w-3.5" />
-                    Copy Markdown
-                  </>
-                )}
-              </button>
-              <button
-                onClick={handleDownload}
-                disabled={!selectedDetail}
-                className="inline-flex items-center gap-1.5 rounded-md bg-[var(--btn-primary-bg)] px-3.5 py-1.5 text-xs font-medium text-[var(--btn-primary-text)] hover:opacity-90 disabled:opacity-50 transition-opacity"
-              >
-                <Download className="h-3.5 w-3.5" />
-                Download .md
-              </button>
+              {/* Middle: 2 Visual Check Columns with Redline Before/After */}
+              <div className="lg:col-span-6 grid gap-3 sm:grid-cols-2 lg:border-x lg:border-[var(--border-hairline)] lg:px-6">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-1.5 font-mono text-[10.5px] font-semibold text-[var(--accent-spruce)]">
+                    <ShieldCheck className="h-3.5 w-3.5" />
+                    <span>Banned Medical Claims: {regexCheck?.violations?.length ?? 0} Found</span>
+                  </div>
+                  <p className="text-[11px] text-[var(--text-secondary)] leading-relaxed">
+                    <span className="line-through text-[var(--accent-terracotta)]">&ldquo;cures baldness&rdquo;</span>
+                    {" → "}
+                    <span className="font-medium text-[var(--accent-spruce)]">&ldquo;supports hair density&rdquo;</span>
+                  </p>
+                </div>
+
+                <div className="space-y-1">
+                  <div className="flex items-center gap-1.5 font-mono text-[10.5px] font-semibold text-[var(--accent-spruce)]">
+                    <Check className="h-3.5 w-3.5" />
+                    <span>Clinical Tone Audit: {llmCheck?.passed ? "Passed" : "Pending"}</span>
+                  </div>
+                  <p className="text-[11px] text-[var(--text-secondary)] leading-relaxed">
+                    <span className="line-through text-[var(--accent-terracotta)]">&ldquo;regrows hair&rdquo;</span>
+                    {" → "}
+                    <span className="font-medium text-[var(--accent-spruce)]">&ldquo;helps nourish scalp&rdquo;</span>
+                  </p>
+                </div>
+              </div>
+
+              {/* Right: Compact Glance Pills + Copy / Download */}
+              <div className="lg:col-span-3 flex flex-col gap-2.5 lg:items-end">
+                <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px]">
+                  <span className="rounded border border-[var(--accent-terracotta-border)] bg-[var(--accent-terracotta-tint)] px-2 py-0.5 text-[var(--accent-terracotta)]">
+                    {matchedOpp && matchedOpp.opportunity_score >= 60 ? "High Priority" : "Top Gap"}
+                  </span>
+                  <span className="rounded border border-[var(--border-hairline)] bg-[var(--bg-subtle-soft)] px-2 py-0.5 text-[var(--text-secondary)] tabular-nums">
+                    {wordCount > 0 ? `${wordCount.toLocaleString()} words` : "—"}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    onClick={handleCopy}
+                    disabled={!selectedDetail}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--text-primary)] disabled:opacity-50 transition-colors"
+                  >
+                    {copied ? (
+                      <>
+                        <Check className="h-3.5 w-3.5 text-[var(--accent-spruce)]" />
+                        Copied
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3.5 w-3.5" />
+                        Copy
+                      </>
+                    )}
+                  </button>
+                  <button
+                    onClick={handleDownload}
+                    disabled={!selectedDetail}
+                    className="inline-flex items-center gap-1.5 rounded-md bg-[var(--btn-primary-bg)] px-3 py-1.5 text-xs font-medium text-[var(--btn-primary-text)] hover:opacity-90 disabled:opacity-50 transition-opacity"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    Download .md
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
 
-          <div className="mx-auto max-w-[780px] px-6 py-10 lg:px-10 lg:py-12">
+          {selectedDetail?.target_url && (
+            <div className="mx-auto max-w-[780px] pt-6">
+              <a
+                href={selectedDetail.target_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 font-mono text-[10.5px] text-[var(--accent-spruce)] hover:underline underline-offset-4"
+              >
+                Product link: {selectedDetail.target_url}
+                <ExternalLink className="h-3 w-3" />
+              </a>
+            </div>
+          )}
+
+          <div className="mx-auto max-w-[780px] py-10 lg:py-12">
             {detailLoading || !selectedDetail ? (
               <div className="space-y-3">
                 <Skeleton className="h-8 w-3/4" />
@@ -395,7 +573,7 @@ export default function ContentCompliancePage() {
                           href={u}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 py-1 font-mono text-[10.5px] text-[var(--text-secondary)] hover:border-[var(--accent-spruce)] hover:text-[var(--accent-spruce)] transition-colors"
+                          className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle-soft)] px-2.5 py-1 font-mono text-[10.5px] text-[var(--text-secondary)] hover:border-[var(--accent-spruce)] hover:text-[var(--accent-spruce)] transition-colors"
                         >
                           Reddit Thread {idx + 1}
                           <ExternalLink className="h-3 w-3" />
@@ -407,8 +585,23 @@ export default function ContentCompliancePage() {
               </>
             )}
           </div>
-        </div>
+        </section>
       )}
     </AppShell>
+  );
+}
+
+export default function ContentCompliancePage() {
+  return (
+    <React.Suspense
+      fallback={
+        <div className="min-h-screen bg-[var(--bg-canvas)] p-8">
+          <Skeleton className="h-10 w-64 mb-6" />
+          <Skeleton className="h-[280px] w-full" />
+        </div>
+      }
+    >
+      <ContentComplianceInner />
+    </React.Suspense>
   );
 }

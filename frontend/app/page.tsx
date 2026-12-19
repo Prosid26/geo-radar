@@ -3,14 +3,28 @@
 import * as React from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
-import { ArrowRight, ArrowUpRight } from "lucide-react";
+import {
+  ArrowRight,
+  ArrowUpRight,
+  MessageSquareText,
+  Layers,
+  Sparkles,
+  BookOpenCheck,
+  Pause,
+  Play,
+  Check,
+  X,
+  Link2,
+} from "lucide-react";
 import { ThemeToggle } from "@/components/ui/theme-provider";
 import {
   api,
   OverviewResponse,
   peekApiCache,
   prefetchAllTabs,
+  readSwrCache,
   shortModelName,
+  SovAnswerItem,
   SovSummaryResponse,
 } from "@/lib/api";
 
@@ -19,7 +33,7 @@ const VisibilityOrrery3D = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="flex h-[380px] sm:h-[440px] w-full items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)]">
+      <div className="flex h-[380px] sm:h-[440px] w-full items-center justify-center bg-[var(--bg-subtle-soft)]">
         <span className="font-mono text-[11px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
           Initializing 3D Monoliths…
         </span>
@@ -31,38 +45,94 @@ const VisibilityOrrery3D = dynamic(
 export default function EditorialLandingPage() {
   const cachedOv = peekApiCache<OverviewResponse>("/api/overview");
   const cachedSov = peekApiCache<SovSummaryResponse>("/api/sov/summary");
+  const cachedAns = peekApiCache<SovAnswerItem[]>("/api/sov/answers?limit=150");
 
   const [overview, setOverview] = React.useState<OverviewResponse | null>(cachedOv);
   const [sov, setSov] = React.useState<SovSummaryResponse | null>(cachedSov);
+  const [answers, setAnswers] = React.useState<SovAnswerItem[]>(cachedAns ?? []);
+  const [replayIdx, setReplayIdx] = React.useState(0);
+  const [replayPlaying, setReplayPlaying] = React.useState(true);
 
   React.useEffect(() => {
+    const swrOv = readSwrCache<OverviewResponse>("/api/overview");
+    const swrSov = readSwrCache<SovSummaryResponse>("/api/sov/summary");
+    const swrAns = readSwrCache<SovAnswerItem[]>("/api/sov/answers?limit=150");
+    if (swrOv) setOverview(swrOv);
+    if (swrSov) setSov(swrSov);
+    if (swrAns) setAnswers(swrAns);
+
     let active = true;
     prefetchAllTabs();
-    Promise.allSettled([api.overview(), api.sovSummary()]).then(
-      ([ovRes, sovRes]) => {
-        if (!active) return;
-        if (ovRes.status === "fulfilled") setOverview(ovRes.value);
-        if (sovRes.status === "fulfilled") setSov(sovRes.value);
-      }
-    );
+    Promise.allSettled([
+      api.overview(),
+      api.sovSummary(),
+      api.sovAnswers({ limit: 150 }),
+    ]).then(([ovRes, sovRes, ansRes]) => {
+      if (!active) return;
+      if (ovRes.status === "fulfilled") setOverview(ovRes.value);
+      if (sovRes.status === "fulfilled") setSov(sovRes.value);
+      if (ansRes.status === "fulfilled") setAnswers(ansRes.value);
+    });
     return () => {
       active = false;
     };
   }, []);
 
+  // Pick 3 real diverse live answers for the AI Search Replay stage (win, miss, cited)
+  const replayItems = React.useMemo(() => {
+    if (answers.length === 0) return [];
+    const seenQ = new Set<string>();
+    const pick = (fn: (a: SovAnswerItem) => boolean) =>
+      answers.find((a) => !seenQ.has(a.question) && fn(a));
+
+    const results: SovAnswerItem[] = [];
+    const winWithCit = pick(
+      (a) => a.mentions.some((m) => m.brand === "Pilgrim") && a.citations.length > 0
+    );
+    const anyWin = winWithCit ?? pick((a) => a.mentions.some((m) => m.brand === "Pilgrim"));
+    if (anyWin) {
+      results.push(anyWin);
+      seenQ.add(anyWin.question);
+    }
+
+    const miss = pick((a) => !a.mentions.some((m) => m.brand === "Pilgrim") && a.mentions.length > 0);
+    if (miss) {
+      results.push(miss);
+      seenQ.add(miss.question);
+    }
+
+    const third =
+      pick((a) => a.citations.length > 0) ??
+      pick(() => true);
+    if (third) {
+      results.push(third);
+      seenQ.add(third.question);
+    }
+    return results.slice(0, 3);
+  }, [answers]);
+
+  React.useEffect(() => {
+    if (!replayPlaying || replayItems.length < 2) return;
+    const id = setInterval(() => {
+      setReplayIdx((prev) => (prev + 1) % replayItems.length);
+    }, 4500);
+    return () => clearInterval(id);
+  }, [replayPlaying, replayItems.length]);
+
   const readout = React.useMemo(() => {
     if (!overview?.brand_sov?.length) {
-      return "Live tracking of Pilgrim across Indian hair-fall and hair-growth generative answers.";
+      return "Checking live AI answers for Pilgrim haircare…";
     }
     const sorted = [...overview.brand_sov].sort((a, b) => b.sov_pct - a.sov_pct);
     const pIdx = sorted.findIndex((b) => b.is_target);
     const leader = sorted[0];
+    const perTen = (overview.pilgrim_sov_pct / 10).toFixed(1);
     if (pIdx === 0) {
-      return `Pilgrim currently leads at ${overview.pilgrim_sov_pct.toFixed(1)}% Share of Voice across ${overview.counts.model_answers} live AI responses.`;
+      return `Pilgrim appears in ~${perTen} of 10 AI answers · #1 leader`;
     }
     const gap =
       pIdx > 0 ? (leader.sov_pct - sorted[pIdx].sov_pct).toFixed(1) : "0.0";
-    return `Pilgrim holds ${overview.pilgrim_sov_pct.toFixed(1)}% Share of Voice (#${pIdx + 1}, ${gap}pp behind ${leader.brand}) across ${overview.counts.model_answers} live responses.`;
+    return `Pilgrim appears in ~${perTen} of 10 AI answers · #${pIdx + 1}, ${gap}% behind ${leader.brand}`;
   }, [overview]);
 
   const compliancePct =
@@ -129,28 +199,33 @@ export default function EditorialLandingPage() {
               Pilgrim Haircare Intelligence
             </p>
 
-            <h1 className="font-display text-[44px] sm:text-[56px] lg:text-[62px] font-normal leading-[1.03] tracking-[-0.03em] text-[var(--text-primary)]">
-              Where AI answers{" "}
-              <em className="italic text-[var(--accent-spruce)]">meet</em> buyer intent.
+            <h1 className="font-display text-[42px] sm:text-[54px] lg:text-[60px] font-normal leading-[1.04] tracking-[-0.03em] text-[var(--text-primary)]">
+              Does AI recommend{" "}
+              <em className="italic text-[var(--accent-spruce)]">Pilgrim</em>?
             </h1>
 
-            <p className="max-w-md text-[15px] leading-relaxed text-[var(--text-secondary)]">
-              {readout}
+            <div className="inline-flex items-center gap-2 rounded-full border border-[var(--accent-spruce-border)] bg-[var(--accent-spruce-tint)] px-3.5 py-1.5 font-mono text-[11.5px] font-medium text-[var(--accent-spruce)]">
+              <span className="h-2 w-2 rounded-full bg-[var(--accent-spruce)] shrink-0" />
+              <span>{readout}</span>
+            </div>
+
+            <p className="max-w-md text-[14.5px] leading-relaxed text-[var(--text-secondary)]">
+              Live tracking from real Indian shopper questions to ready-to-publish haircare guides.
             </p>
 
-            <div className="flex flex-wrap items-center gap-5 pt-2">
+            <div className="flex flex-wrap items-center gap-5 pt-1">
               <Link
                 href="/overview"
                 className="inline-flex items-center gap-2 rounded-md bg-[var(--btn-primary-bg)] px-5 py-2.5 text-[13px] font-medium text-[var(--btn-primary-text)] hover:opacity-90 transition-opacity"
               >
-                Enter Command Center
+                See Live Report
                 <ArrowRight className="h-4 w-4" />
               </Link>
               <Link
                 href="/pipeline"
                 className="inline-flex items-center gap-1 text-[13px] font-medium text-[var(--text-secondary)] underline decoration-[var(--border-hairline)] underline-offset-4 hover:text-[var(--text-primary)] hover:decoration-[var(--text-primary)] transition-colors"
               >
-                Inspect Live Pipeline
+                View Pipeline
               </Link>
             </div>
           </div>
@@ -164,8 +239,241 @@ export default function EditorialLandingPage() {
         </div>
       </section>
 
+      {/* Live "AI Search Replay" Showcase + Animated 4-Step Flow */}
+      <section className="border-y border-[var(--border-hairline)] bg-[var(--bg-subtle-soft)]">
+        <div className="mx-auto max-w-[1320px] px-5 lg:px-10 py-10 lg:py-12 space-y-8">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-[var(--accent-spruce)]">
+                Live AI Search Replay
+              </p>
+              <h2 className="mt-1 font-display text-2xl sm:text-[28px] font-normal tracking-[-0.025em] text-[var(--text-primary)]">
+                Watch real shopper questions play out in AI answers.
+              </h2>
+            </div>
+
+            {replayItems.length > 0 && (
+              <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1.5">
+                  {replayItems.map((item, idx) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        setReplayIdx(idx);
+                        setReplayPlaying(false);
+                      }}
+                      className={`h-2 rounded-full transition-all ${
+                        idx === replayIdx
+                          ? "w-6 bg-[var(--accent-spruce)]"
+                          : "w-2 bg-[var(--border-hover)] hover:bg-[var(--text-muted)]"
+                      }`}
+                      aria-label={`Show replay ${idx + 1}`}
+                    />
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setReplayPlaying((p) => !p)}
+                  className="ml-1 inline-flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
+                  aria-label={replayPlaying ? "Pause replay" : "Play replay"}
+                >
+                  {replayPlaying ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
+                </button>
+              </div>
+            )}
+          </div>
+
+          {replayItems.length > 0 ? (() => {
+            const current = replayItems[replayIdx % replayItems.length];
+            const pilgrimMention = current.mentions.find((m) => m.brand === "Pilgrim");
+            const excerpt = current.answer_text
+              .replace(/[#*_`>]+/g, "")
+              .replace(/\s+/g, " ")
+              .trim()
+              .slice(0, 210);
+            const otherBrands = current.mentions
+              .filter((m) => m.brand !== "Pilgrim")
+              .slice(0, 3);
+            return (
+              <div className="grid gap-6 border-y border-[var(--border-hairline)] py-6 lg:grid-cols-12 lg:gap-0 lg:divide-x divide-[var(--border-hairline)] items-center">
+                {/* Left: Customer Asks AI */}
+                <div className="lg:col-span-5 lg:pr-8 space-y-2.5">
+                  <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
+                    <span className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)]">
+                      <MessageSquareText className="h-3 w-3" />
+                    </span>
+                    Customer asks {shortModelName(current.model)}
+                  </div>
+                  <p className="font-display text-[22px] sm:text-[26px] leading-snug tracking-[-0.02em] text-[var(--text-primary)]">
+                    &ldquo;{current.question}&rdquo;
+                  </p>
+                  <p className="font-mono text-[11px] text-[var(--text-muted)]">
+                    Grounded in {overview?.counts.source_posts ?? 0} real Reddit haircare signals
+                  </p>
+                </div>
+
+                {/* Right: AI Replies Snapshot */}
+                <div className="lg:col-span-7 lg:pl-8 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {pilgrimMention ? (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-[var(--accent-spruce-border)] bg-[var(--accent-spruce-tint)] px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[var(--accent-spruce)]">
+                          <Check className="h-3 w-3" />
+                          Pilgrim Recommended
+                          {pilgrimMention.rank ? ` (#${pilgrimMention.rank})` : ""}
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-[var(--accent-terracotta-border)] bg-[var(--accent-terracotta-tint)] px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[var(--accent-terracotta)]">
+                          <X className="h-3 w-3" />
+                          Pilgrim Missed
+                        </span>
+                      )}
+                      {otherBrands.map((b) => (
+                        <span
+                          key={b.brand}
+                          className="rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-0.5 font-mono text-[10px] text-[var(--text-secondary)]"
+                        >
+                          {b.brand}
+                        </span>
+                      ))}
+                    </div>
+                    <Link
+                      href="/citations"
+                      className="inline-flex items-center gap-1 font-mono text-[10.5px] font-medium text-[var(--accent-spruce)] hover:underline underline-offset-4"
+                    >
+                      Inspect Full Answer <ArrowUpRight className="h-3 w-3" />
+                    </Link>
+                  </div>
+
+                  <p className="text-[13.5px] leading-relaxed text-[var(--text-secondary)]">
+                    {excerpt}…
+                  </p>
+
+                  {current.citations.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <span className="inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-[0.08em] text-[var(--text-muted)]">
+                        <Link2 className="h-3 w-3" /> Sources:
+                      </span>
+                      {current.citations.slice(0, 3).map((c) => (
+                        <a
+                          key={c.url}
+                          href={c.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-0.5 font-mono text-[10px] text-[var(--accent-spruce)] hover:border-[var(--accent-spruce)] transition-colors"
+                        >
+                          {c.domain || c.url}
+                        </a>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })() : (
+            <div className="border-y border-[var(--border-hairline)] py-8 font-mono text-xs text-[var(--text-muted)]">
+              Loading live AI replay from Supabase…
+            </div>
+          )}
+
+          {/* Animated 4-Step Live Pipeline Counter Bar */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1fr_auto_1fr_auto_1fr_auto_1fr] items-center gap-5 lg:gap-2">
+            {[
+              {
+                icon: MessageSquareText,
+                count: overview ? overview.counts.source_posts.toString() : "—",
+                label: "Customer Posts",
+                sub: "Reddit threads",
+                href: "/questions",
+                accent: false,
+              },
+              {
+                icon: Layers,
+                count: overview ? overview.counts.question_clusters.toString() : "—",
+                label: "Buyer Questions",
+                sub: "Grouped themes",
+                href: "/questions",
+                accent: false,
+              },
+              {
+                icon: Sparkles,
+                count: overview ? overview.counts.model_answers.toString() : "—",
+                label: "Live AI Answers",
+                sub: "Gemini & Nemotron",
+                href: "/sov",
+                accent: true,
+              },
+              {
+                icon: BookOpenCheck,
+                count: overview ? overview.counts.content_drafts.toString() : "—",
+                label: "Verified Guides",
+                sub: "Ready to publish",
+                href: "/content",
+                accent: true,
+              },
+            ].map((node, idx) => {
+              const Icon = node.icon;
+              return (
+                <React.Fragment key={node.label}>
+                  <Link
+                    href={node.href}
+                    className="group flex items-center gap-3 py-1 hover:opacity-85 transition-opacity"
+                  >
+                    <div
+                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border transition-colors ${
+                        node.accent
+                          ? "border-[var(--accent-spruce-border)] bg-[var(--accent-spruce-tint)] text-[var(--accent-spruce)]"
+                          : "border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
+                      }`}
+                    >
+                      <Icon className="h-4 w-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <p
+                        className={`font-mono text-[22px] font-semibold leading-none tracking-tight tabular-nums ${
+                          node.accent
+                            ? "text-[var(--accent-spruce)]"
+                            : "text-[var(--text-primary)]"
+                        }`}
+                      >
+                        {node.count}
+                      </p>
+                      <p className="mt-0.5 text-[12px] font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent-spruce)] transition-colors">
+                        {node.label}
+                      </p>
+                    </div>
+                  </Link>
+                  {idx < 3 && (
+                    <div className="hidden lg:flex items-center justify-center px-1 text-[var(--accent-spruce)]" aria-hidden="true">
+                      <svg width="38" height="14" viewBox="0 0 38 14" fill="none">
+                        <path
+                          d="M1 7H32"
+                          stroke="currentColor"
+                          strokeWidth="1.5"
+                          strokeLinecap="round"
+                          className="flow-dash"
+                          opacity="0.7"
+                        />
+                        <path
+                          d="M28 2.5L33.5 7L28 11.5"
+                          stroke="currentColor"
+                          strokeWidth="1.5"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                    </div>
+                  )}
+                </React.Fragment>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
       {/* Architectural Hairline Metric Strip */}
-      <section className="border-y border-[var(--border-hairline)] bg-[var(--bg-surface)]">
+      <section className="border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)]">
         <div className="mx-auto grid max-w-[1320px] grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[var(--border-hairline)] px-5 lg:px-10">
           {[
             {
@@ -259,17 +567,20 @@ export default function EditorialLandingPage() {
             </div>
           </div>
 
-          <div className="lg:col-span-7 apothecary-card rounded-lg divide-y divide-[var(--border-hairline)] overflow-hidden">
+          <div className="lg:col-span-7 border-y border-[var(--border-hairline)] divide-y divide-[var(--border-hairline)]">
             {comparisonRows.length === 0 ? (
-              <div className="p-8 font-mono text-xs text-[var(--text-muted)]">
+              <div className="py-8 font-mono text-xs text-[var(--text-muted)]">
                 Loading live model benchmark comparison…
               </div>
             ) : (
               comparisonRows.map((row) => (
-                <div
+                <Link
                   key={row.brand}
-                  className={`px-5 py-4 ${
-                    row.isTarget ? "bg-[var(--accent-spruce-tint)]" : ""
+                  href={`/sov?brand=${encodeURIComponent(row.brand)}`}
+                  className={`group block px-4 py-4 transition-colors ${
+                    row.isTarget
+                      ? "bg-[var(--accent-spruce-tint)] hover:opacity-95"
+                      : "hover:bg-[var(--bg-subtle-soft)]"
                   }`}
                 >
                   <div className="flex items-center justify-between text-[13px] mb-2">
@@ -322,7 +633,7 @@ export default function EditorialLandingPage() {
                       />
                     </div>
                   </div>
-                </div>
+                </Link>
               ))
             )}
           </div>
