@@ -12,22 +12,30 @@ import {
   LineChart,
   Line,
   Legend,
+  Cell,
 } from "recharts";
 import { AppShell } from "@/components/dashboard/app-shell";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui/error-state";
+import { useTheme } from "@/components/ui/theme-provider";
 import { api, peekApiCache, shortModelName, SovSummaryResponse } from "@/lib/api";
 
-const BRAND_COLORS: Record<string, string> = {
-  Pilgrim: "#8B5CF6",
-  Minimalist: "#10B981",
-  Mamaearth: "#F59E0B",
-  "The Derma Co": "#38BDF8",
-  Plum: "#F43F5E",
-  "WOW Skin Science": "#A1A1AA",
-};
-
 export default function ShareOfVoicePage() {
+  const { theme } = useTheme();
+  const isDark = theme === "dark";
+
+  const BRAND_COLORS: Record<string, string> = React.useMemo(
+    () => ({
+      Pilgrim: isDark ? "#26C6C1" : "#00767A",
+      Minimalist: isDark ? "#E8AC54" : "#C5832B",
+      Mamaearth: isDark ? "#E87A68" : "#CE5A48",
+      "The Derma Co": isDark ? "#3B5F66" : "#5C767A",
+      Plum: isDark ? "#8C7758" : "#C4B39A",
+      "WOW Skin Science": isDark ? "#5A8A91" : "#8FA3A6",
+    }),
+    [isDark]
+  );
+
   const cachedSov = peekApiCache<SovSummaryResponse>("/api/sov/summary");
   const [sov, setSov] = React.useState<SovSummaryResponse | null>(cachedSov);
   const [selectedModel, setSelectedModel] = React.useState<string>("all");
@@ -55,7 +63,6 @@ export default function ShareOfVoicePage() {
   const activeModels =
     selectedModel === "all" ? models : models.filter((m) => m === selectedModel);
 
-  // Grouped bar chart data
   const barData = React.useMemo(() => {
     if (!sov || models.length === 0) return [];
     const baseBrands = sov.by_model[models[0]]?.brands || [];
@@ -72,7 +79,6 @@ export default function ShareOfVoicePage() {
     });
   }, [sov, models, activeModels]);
 
-  // Run-over-run trend data (real history grouped by run label)
   const trendData = React.useMemo(() => {
     if (!sov?.history?.length) return [];
     const runsMap = new Map<string, Record<string, string | number>>();
@@ -94,7 +100,6 @@ export default function ShareOfVoicePage() {
     return Array.from(runsMap.values()).reverse();
   }, [sov, selectedModel]);
 
-  // Aggregated 6-brand scoreboard for selected filter
   const scoreboard = React.useMemo(() => {
     if (!sov || activeModels.length === 0) return [];
     const baseBrands = sov.by_model[activeModels[0]]?.brands || [];
@@ -135,55 +140,78 @@ export default function ShareOfVoicePage() {
       .sort((a, b) => b.sovPct - a.sovPct);
   }, [sov, activeModels]);
 
+  const gridStroke = isDark ? "#1E3439" : "#E6E0D6";
+  const axisStroke = isDark ? "#9DB3B6" : "#475B5E";
+  const labelStroke = isDark ? "#F1F6F5" : "#0E2023";
+  const tooltipStyle = {
+    backgroundColor: isDark ? "#0B1618" : "#FFFFFF",
+    borderColor: isDark ? "#2C4A50" : "#E0DAD0",
+    borderRadius: "6px",
+    fontSize: "12px",
+    color: isDark ? "#F1F6F5" : "#0E2023",
+    fontFamily: "var(--font-mono)",
+    boxShadow: isDark
+      ? "0 8px 24px rgba(0,0,0,0.48)"
+      : "0 6px 20px rgba(14,32,35,0.08)",
+  };
+  const tooltipItemStyle = {
+    color: isDark ? "#F1F6F5" : "#0E2023",
+    fontFamily: "var(--font-mono)",
+    fontSize: 12,
+  };
+  const tooltipLabelStyle = {
+    color: isDark ? "#9DB3B6" : "#475B5E",
+    fontWeight: 600,
+    marginBottom: 4,
+  };
+
   return (
     <AppShell
       title="Share of Voice"
-      subtitle="Multi-model brand visibility benchmarking across 25 fixed buyer questions at temperature=0"
+      subtitle="Multi-model brand visibility across 25 fixed buyer questions at temperature 0"
       onRefresh={loadData}
       isRefreshing={loading}
     >
       {error && <ErrorState message={error} onRetry={loadData} />}
 
-      {/* Model Filter Pills */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#27272A] bg-[#111114] p-3">
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="apothecary-card flex flex-wrap items-center justify-between gap-3 rounded-lg p-2.5">
+        <div className="inline-flex flex-wrap items-center gap-1 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-1">
           <button
             onClick={() => setSelectedModel("all")}
-            className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+            className={`rounded px-3 py-1.5 font-mono text-[11px] font-medium transition-colors ${
               selectedModel === "all"
-                ? "border-violet-500/50 bg-violet-600/20 text-violet-200"
-                : "border-[#27272A] bg-[#09090B] text-zinc-400 hover:text-zinc-200"
+                ? "bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)]"
+                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             }`}
           >
-            All Models ({sov?.total_answers ?? 0} answers)
+            All Models ({sov?.total_answers ?? 0})
           </button>
           {models.map((m) => (
             <button
               key={m}
               onClick={() => setSelectedModel(m)}
-              className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+              className={`rounded px-3 py-1.5 font-mono text-[11px] font-medium transition-colors ${
                 selectedModel === m
-                  ? "border-violet-500/50 bg-violet-600/20 text-violet-200"
-                  : "border-[#27272A] bg-[#09090B] text-zinc-400 hover:text-zinc-200"
+                  ? "bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)]"
+                  : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
               }`}
             >
               {shortModelName(m)} ({sov?.by_model[m]?.total_answers ?? 0})
             </button>
           ))}
         </div>
-        <span className="text-[11px] font-mono text-zinc-500 px-2">
-          temp = 0.0 • neutral Indian shopper prompt
+        <span className="px-2 font-mono text-[10.5px] uppercase tracking-[0.06em] text-[var(--text-muted)]">
+          Temp 0.0 · Neutral Indian Shopper Prompt
         </span>
       </div>
 
-      {/* Charts Grid */}
       <div className="grid gap-6 lg:grid-cols-2">
-        <div className="rounded-xl border border-[#27272A] bg-[#111114] p-5">
-          <h2 className="text-sm font-semibold text-zinc-100">
+        <div className="apothecary-card rounded-lg p-5 lg:p-6">
+          <h2 className="font-display text-lg font-medium tracking-[-0.015em] text-[var(--text-primary)]">
             Brand SoV % Comparison
           </h2>
-          <p className="text-xs text-zinc-400 mb-4">
-            Percentage of answers mentioning each brand
+          <p className="text-xs text-[var(--text-muted)] mb-4">
+            Percentage of live answers mentioning each tracked brand
           </p>
           {loading && barData.length === 0 ? (
             <Skeleton className="h-[300px] w-full" />
@@ -191,56 +219,78 @@ export default function ShareOfVoicePage() {
             <div className="h-[300px] w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={barData} margin={{ top: 8, right: 12, left: -12, bottom: 20 }}>
-                  <CartesianGrid stroke="#27272A" strokeDasharray="3 3" vertical={false} />
+                  <CartesianGrid stroke={gridStroke} strokeDasharray="3 3" vertical={false} />
                   <XAxis
                     dataKey="brand"
-                    stroke="#A1A1AA"
+                    stroke={labelStroke}
                     fontSize={11}
                     tickLine={false}
+                    axisLine={{ stroke: gridStroke }}
                     interval={0}
                     angle={-15}
                     textAnchor="end"
                     height={50}
                   />
                   <YAxis
-                    stroke="#71717A"
-                    fontSize={11}
+                    stroke={axisStroke}
+                    fontSize={10.5}
                     tickFormatter={(v) => `${v}%`}
                     domain={[0, 100]}
+                    axisLine={false}
+                    tickLine={false}
+                    fontFamily="var(--font-mono)"
                   />
                   <Tooltip
-                    contentStyle={{
-                      backgroundColor: "#09090B",
-                      borderColor: "#27272A",
-                      borderRadius: "8px",
-                      fontSize: "12px",
-                    }}
+                    contentStyle={tooltipStyle}
+                    itemStyle={tooltipItemStyle}
+                    labelStyle={tooltipLabelStyle}
+                    cursor={{ fill: isDark ? "rgba(22,39,43,0.75)" : "rgba(234,229,220,0.65)" }}
                     formatter={(val: number, name: string) => [
                       `${val.toFixed(1)}%`,
                       shortModelName(name),
                     ]}
                   />
                   <Legend formatter={(v) => shortModelName(v)} wrapperStyle={{ fontSize: 11 }} />
-                  {activeModels.map((m, i) => (
-                    <Bar
-                      key={m}
-                      dataKey={m}
-                      fill={i === 0 ? "#7C3AED" : "#10B981"}
-                      radius={[4, 4, 0, 0]}
-                    />
-                  ))}
+                  {activeModels.map((m, i) => {
+                    const targetFill =
+                      i === 0
+                        ? isDark
+                          ? "#26C6C1"
+                          : "#00767A"
+                        : isDark
+                        ? "#E8AC54"
+                        : "#C5832B";
+                    const compFill =
+                      i === 0
+                        ? isDark
+                          ? "#3B5F66"
+                          : "#5C767A"
+                        : isDark
+                        ? "#8C7758"
+                        : "#C4B39A";
+                    return (
+                      <Bar key={m} dataKey={m} fill={targetFill} radius={[3, 3, 0, 0]}>
+                        {barData.map((entry) => (
+                          <Cell
+                            key={`${m}-${String(entry.brand)}`}
+                            fill={entry.brand === "Pilgrim" ? targetFill : compFill}
+                          />
+                        ))}
+                      </Bar>
+                    );
+                  })}
                 </BarChart>
               </ResponsiveContainer>
             </div>
           )}
         </div>
 
-        <div className="rounded-xl border border-[#27272A] bg-[#111114] p-5">
-          <h2 className="text-sm font-semibold text-zinc-100">
+        <div className="apothecary-card rounded-lg p-5 lg:p-6">
+          <h2 className="font-display text-lg font-medium tracking-[-0.015em] text-[var(--text-primary)]">
             Run-over-Run SoV Trend
           </h2>
-          <p className="text-xs text-zinc-400 mb-4">
-            Live history per pipeline run &amp; model (includes replicate checks)
+          <p className="text-xs text-[var(--text-muted)] mb-4">
+            Live history across pipeline runs &amp; stability replicates
           </p>
           {loading && trendData.length === 0 ? (
             <Skeleton className="h-[300px] w-full" />
@@ -248,30 +298,32 @@ export default function ShareOfVoicePage() {
             <div className="h-[300px] w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={trendData} margin={{ top: 8, right: 16, left: -12, bottom: 20 }}>
-                  <CartesianGrid stroke="#27272A" strokeDasharray="3 3" vertical={false} />
+                  <CartesianGrid stroke={gridStroke} strokeDasharray="3 3" vertical={false} />
                   <XAxis
                     dataKey="label"
-                    stroke="#A1A1AA"
+                    stroke={labelStroke}
                     fontSize={10}
                     tickLine={false}
+                    axisLine={{ stroke: gridStroke }}
                     interval={0}
                     angle={-12}
                     textAnchor="end"
                     height={50}
+                    fontFamily="var(--font-mono)"
                   />
                   <YAxis
-                    stroke="#71717A"
-                    fontSize={11}
+                    stroke={axisStroke}
+                    fontSize={10.5}
                     tickFormatter={(v) => `${v}%`}
                     domain={[0, 100]}
+                    axisLine={false}
+                    tickLine={false}
+                    fontFamily="var(--font-mono)"
                   />
                   <Tooltip
-                    contentStyle={{
-                      backgroundColor: "#09090B",
-                      borderColor: "#27272A",
-                      borderRadius: "8px",
-                      fontSize: "12px",
-                    }}
+                    contentStyle={tooltipStyle}
+                    itemStyle={tooltipItemStyle}
+                    labelStyle={tooltipLabelStyle}
                     formatter={(val: number) => `${val.toFixed(1)}%`}
                   />
                   <Legend wrapperStyle={{ fontSize: 11 }} />
@@ -281,8 +333,8 @@ export default function ShareOfVoicePage() {
                       type="monotone"
                       dataKey={brand}
                       stroke={BRAND_COLORS[brand]}
-                      strokeWidth={brand === "Pilgrim" ? 2.5 : 1.5}
-                      dot={{ r: 3.5 }}
+                      strokeWidth={brand === "Pilgrim" ? 2.6 : 1.5}
+                      dot={{ r: brand === "Pilgrim" ? 4 : 3 }}
                     />
                   ))}
                 </LineChart>
@@ -292,20 +344,19 @@ export default function ShareOfVoicePage() {
         </div>
       </div>
 
-      {/* Full 6-Brand Scoreboard */}
-      <div className="rounded-xl border border-[#27272A] bg-[#111114] overflow-hidden">
-        <div className="border-b border-[#27272A] px-5 py-4">
-          <h2 className="text-sm font-semibold text-zinc-100">
+      <div className="apothecary-card rounded-lg overflow-hidden">
+        <div className="border-b border-[var(--border-hairline)] px-5 py-4">
+          <h2 className="font-display text-lg font-medium tracking-[-0.015em] text-[var(--text-primary)]">
             6-Brand Competitive Scoreboard
           </h2>
-          <p className="text-xs text-zinc-400">
+          <p className="text-xs text-[var(--text-muted)]">
             Mentions, Share of Voice %, average mention rank (1 = mentioned first), and sentiment split
           </p>
         </div>
 
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-[#27272A] bg-zinc-900/60 text-[11px] uppercase tracking-wider text-zinc-500">
+            <thead className="border-b border-[var(--border-hairline)] bg-[var(--bg-subtle)] font-mono text-[10px] uppercase tracking-[0.08em] text-[var(--text-muted)]">
               <tr>
                 <th className="px-5 py-3 font-medium">Brand</th>
                 <th className="px-3 py-3 font-medium text-right">Mentions</th>
@@ -314,48 +365,59 @@ export default function ShareOfVoicePage() {
                 <th className="px-5 py-3 font-medium">Sentiment Split</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#27272A]">
+            <tbody className="divide-y divide-[var(--border-hairline)]">
               {scoreboard.map((row) => (
                 <tr
                   key={row.brand}
                   className={
                     row.isTarget
-                      ? "bg-violet-600/10 hover:bg-violet-600/15 transition-colors"
-                      : "hover:bg-zinc-900/40 transition-colors"
+                      ? "bg-[var(--accent-spruce-tint)] hover:opacity-95 transition-opacity"
+                      : "hover:bg-[var(--bg-subtle)] transition-colors"
                   }
                 >
                   <td className="px-5 py-3.5">
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2.5">
                       <span
                         className="h-2.5 w-2.5 rounded-full"
-                        style={{ backgroundColor: BRAND_COLORS[row.brand] || "#71717A" }}
+                        style={{
+                          backgroundColor:
+                            BRAND_COLORS[row.brand] || (isDark ? "#3B5F66" : "#5C767A"),
+                        }}
                       />
-                      <span className="font-semibold text-zinc-100">{row.brand}</span>
+                      <span className="font-semibold text-[var(--text-primary)]">
+                        {row.brand}
+                      </span>
                       {row.isTarget && (
-                        <span className="rounded-full border border-violet-500/40 bg-violet-500/20 px-2 py-0.5 text-[10px] font-medium text-violet-200">
+                        <span className="rounded border border-[var(--accent-spruce-border)] bg-[var(--bg-surface)] px-1.5 py-0.5 font-mono text-[9.5px] font-medium uppercase tracking-[0.06em] text-[var(--accent-spruce)]">
                           Target
                         </span>
                       )}
                     </div>
                   </td>
-                  <td className="px-3 py-3.5 text-right font-mono text-zinc-300">
+                  <td className="px-3 py-3.5 text-right font-mono text-[var(--text-secondary)] tabular-nums">
                     {row.mentions} / {row.totalQ}
                   </td>
-                  <td className="px-3 py-3.5 text-right font-mono font-bold text-zinc-100">
+                  <td
+                    className={`px-3 py-3.5 text-right font-mono font-semibold tabular-nums ${
+                      row.isTarget
+                        ? "text-[var(--accent-spruce)]"
+                        : "text-[var(--text-primary)]"
+                    }`}
+                  >
                     {row.sovPct.toFixed(1)}%
                   </td>
-                  <td className="px-3 py-3.5 text-right font-mono text-zinc-300">
+                  <td className="px-3 py-3.5 text-right font-mono text-[var(--text-secondary)] tabular-nums">
                     {row.avgRank !== null ? `#${row.avgRank.toFixed(2)}` : "—"}
                   </td>
                   <td className="px-5 py-3.5">
-                    <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-mono">
-                      <span className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-emerald-300">
+                    <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px] tabular-nums">
+                      <span className="rounded border border-[var(--accent-spruce-border)] bg-[var(--accent-spruce-tint)] px-2 py-0.5 text-[var(--accent-spruce)]">
                         +{row.pos} Pos
                       </span>
-                      <span className="rounded-md border border-[#27272A] bg-zinc-900 px-2 py-0.5 text-zinc-300">
+                      <span className="rounded border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[var(--text-secondary)]">
                         {row.neu} Neu
                       </span>
-                      <span className="rounded-md border border-rose-500/30 bg-rose-500/10 px-2 py-0.5 text-rose-300">
+                      <span className="rounded border border-[var(--accent-terracotta-border)] bg-[var(--accent-terracotta-tint)] px-2 py-0.5 text-[var(--accent-terracotta)]">
                         -{row.neg} Neg
                       </span>
                     </div>
@@ -369,4 +431,3 @@ export default function ShareOfVoicePage() {
     </AppShell>
   );
 }
-

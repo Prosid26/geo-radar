@@ -3,114 +3,148 @@
 @tailwind utilities;
 
 :root {
-  /* Deep Charcoal Executive Palette (#09090B canvas, #111114 surface, #27272A borders) */
-  --background: 240 10% 3.9%;
-  --foreground: 240 5% 96%;
-  --card: 240 9% 7.1%;
-  --card-foreground: 240 5% 96%;
-  --muted: 240 5% 13%;
-  --muted-foreground: 240 5% 65%;
-  --border: 240 4% 16%;
-  --input: 240 4% 16%;
-  --ring: 262 83% 58%;
-  --radius: 0.625rem;
-
-  /* Violet Primary (#7C3AED) */
-  --primary: 262 83% 58%;
-  --primary-foreground: 0 0% 100%;
-  --secondary: 240 5% 12%;
-  --secondary-foreground: 240 5% 96%;
-  --accent: 240 5% 15%;
-  --accent-foreground: 240 5% 96%;
-  --destructive: 350 89% 60%;
-  --destructive-foreground: 0 0% 100%;
-
-  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  /* Light — Pilgrim Storefront Contrast (default) */
+  --bg-canvas: #f3f0ea;
+  --bg-surface: #ffffff;
+  --bg-subtle: #eae5dc;
+  --bg-subtle-soft: #f8f6f2;
+  --border-hairline: #e0dad0;
+  --border-hover: #c9c1b4;
+  --text-primary: #0e2023;
+  --text-secondary: #475b5e;
+  --text-muted: #738588;
+  --accent-spruce: #00767a;
+  --accent-spruce-tint: #e5f3f3;
+  --accent-spruce-border: #b3dcdd;
+  --accent-spruce-border-strong: #5ab4b7;
+  --accent-ochre: #c5832b;
+  --accent-ochre-tint: #faf1e4;
+  --accent-ochre-border: #e5c79b;
+  --accent-terracotta: #ce5a48;
+  --accent-terracotta-tint: #fceeeb;
+  --accent-terracotta-border: #ebb9b0;
+  --btn-primary-bg: #00767a;
+  --btn-primary-text: #ffffff;
+  --card-shadow: 0 1px 3px rgba(14, 32, 35, 0.05);
 }
 
-.dark {
-  --background: 240 10% 3.9%;
-  --foreground: 240 5% 96%;
-  --card: 240 9% 7.1%;
-  --card-foreground: 240 5% 96%;
-  --muted: 240 5% 13%;
-  --muted-foreground: 240 5% 65%;
-  --border: 240 4% 16%;
-  --input: 240 4% 16%;
-  --ring: 262 83% 58%;
+html.dark {
+  /* Dark — Deep Ocean Apothecary */
+  --bg-canvas: #081113;
+  --bg-surface: #0f1c1f;
+  --bg-subtle: #16272b;
+  --bg-subtle-soft: #122124;
+  --border-hairline: #1e3439;
+  --border-hover: #2c4a50;
+  --text-primary: #f1f6f5;
+  --text-secondary: #9db3b6;
+  --text-muted: #6a8286;
+  --accent-spruce: #26c6c1;
+  --accent-spruce-tint: rgba(38, 198, 193, 0.14);
+  --accent-spruce-border: rgba(38, 198, 193, 0.28);
+  --accent-spruce-border-strong: rgba(38, 198, 193, 0.55);
+  --accent-ochre: #e8ac54;
+  --accent-ochre-tint: rgba(232, 172, 84, 0.14);
+  --accent-ochre-border: rgba(232, 172, 84, 0.35);
+  --accent-terracotta: #e87a68;
+  --accent-terracotta-tint: rgba(232, 122, 104, 0.14);
+  --accent-terracotta-border: rgba(232, 122, 104, 0.32);
+  --btn-primary-bg: #26c6c1;
+  --btn-primary-text: #081113;
+  --card-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
 }
 
 * {
-  border-color: hsl(var(--border));
+  border-color: var(--border-hairline);
 }
 
 html,
 body {
-  background-color: #09090b;
-  color: #f4f4f5;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
   font-family: var(--font-sans);
-  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  overflow-x: hidden;
+  transition: background-color 180ms ease, color 180ms ease;
 }
 
-/* Crisp dark scrollbars */
+/* Crisp architectural card surface (zero glassmorphism) */
+.apothecary-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  box-shadow: var(--card-shadow);
+}
+
+/* Restrained scrollbars */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 ::-webkit-scrollbar-track {
-  background: #09090b;
+  background: var(--bg-canvas);
 }
 ::-webkit-scrollbar-thumb {
-  background: #27272a;
-  border-radius: 9999px;
+  background: var(--border-hairline);
+  border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #3f3f46;
+  background: var(--text-muted);
 }
 
-/* Markdown preview styling for Content & Compliance */
+/* Editorial Markdown publication styling */
 .markdown-body {
-  color: #e4e4e7;
-  line-height: 1.7;
-  font-size: 0.925rem;
+  color: var(--text-primary);
+  line-height: 1.78;
+  font-size: 0.96rem;
+  font-family: var(--font-sans);
 }
 .markdown-body h1 {
-  font-size: 1.5rem;
-  font-weight: 700;
-  color: #fafafa;
-  margin-bottom: 0.75rem;
-  padding-bottom: 0.5rem;
-  border-bottom: 1px solid #27272a;
+  font-family: var(--font-display);
+  font-size: 2rem;
+  font-weight: 500;
+  letter-spacing: -0.025em;
+  line-height: 1.18;
+  color: var(--text-primary);
+  margin-bottom: 1rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--border-hairline);
 }
 .markdown-body h2 {
-  font-size: 1.2rem;
-  font-weight: 600;
-  color: #fafafa;
-  margin-top: 1.5rem;
-  margin-bottom: 0.6rem;
+  font-family: var(--font-display);
+  font-size: 1.45rem;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+  margin-top: 2rem;
+  margin-bottom: 0.65rem;
 }
 .markdown-body h3 {
-  font-size: 1.02rem;
+  font-family: var(--font-display);
+  font-size: 1.15rem;
   font-weight: 600;
-  color: #e4e4e7;
-  margin-top: 1.25rem;
-  margin-bottom: 0.5rem;
+  color: var(--text-primary);
+  margin-top: 1.5rem;
+  margin-bottom: 0.45rem;
 }
 .markdown-body h4 {
+  font-family: var(--font-sans);
   font-size: 0.95rem;
   font-weight: 600;
-  color: #c4b5fd;
-  margin-top: 1rem;
+  color: var(--accent-spruce);
+  margin-top: 1.25rem;
   margin-bottom: 0.35rem;
 }
 .markdown-body p {
-  margin-bottom: 0.85rem;
+  margin-bottom: 1rem;
+  color: var(--text-secondary);
+}
+.markdown-body strong {
+  color: var(--text-primary);
 }
 .markdown-body ul,
 .markdown-body ol {
-  margin: 0.5rem 0 1rem 1.25rem;
+  margin: 0.6rem 0 1.2rem 1.35rem;
   list-style-position: outside;
+  color: var(--text-secondary);
 }
 .markdown-body ul {
   list-style-type: disc;
@@ -119,73 +153,87 @@ body {
   list-style-type: decimal;
 }
 .markdown-body li {
-  margin-bottom: 0.35rem;
+  margin-bottom: 0.4rem;
 }
 .markdown-body a {
-  color: #a78bfa;
+  color: var(--accent-spruce);
   text-decoration: underline;
-  text-underline-offset: 2px;
+  text-decoration-color: color-mix(in srgb, var(--accent-spruce) 40%, transparent);
+  text-underline-offset: 3px;
   word-break: break-word;
 }
 .markdown-body a:hover {
-  color: #c4b5fd;
+  text-decoration-color: var(--accent-spruce);
 }
 .markdown-body hr {
-  border-color: #27272a;
-  margin: 1.25rem 0;
+  border-color: var(--border-hairline);
+  margin: 1.75rem 0;
 }
 .markdown-body blockquote {
-  border-left: 3px solid #7c3aed;
-  background: rgba(124, 58, 237, 0.08);
-  padding: 0.75rem 1rem;
-  margin: 1rem 0;
-  border-radius: 0 0.5rem 0.5rem 0;
-  color: #d4d4d8;
+  border-left: 2px solid var(--accent-spruce);
+  background-color: var(--accent-spruce-tint);
+  padding: 0.9rem 1.15rem;
+  margin: 1.25rem 0;
+  border-radius: 0 0.375rem 0.375rem 0;
+  color: var(--text-primary);
+  font-size: 0.9rem;
+}
+.markdown-body blockquote p {
+  color: var(--text-primary);
 }
 .markdown-body blockquote p:last-child {
   margin-bottom: 0;
 }
 .markdown-body code {
   font-family: var(--font-mono);
-  font-size: 0.82rem;
-  background: #18181b;
-  border: 1px solid #27272a;
-  padding: 0.12rem 0.35rem;
+  font-size: 0.81rem;
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-hairline);
+  padding: 0.1rem 0.35rem;
   border-radius: 0.25rem;
+  color: var(--text-primary);
 }
 .markdown-body pre {
   font-family: var(--font-mono);
   font-size: 0.8rem;
-  background: #09090b;
-  border: 1px solid #27272a;
-  padding: 0.9rem 1rem;
+  background-color: #0b1618;
+  color: #f1f6f5;
+  border: 1px solid #1e3439;
+  padding: 1rem 1.15rem;
   border-radius: 0.5rem;
   overflow-x: auto;
-  margin: 1rem 0;
-  line-height: 1.5;
+  margin: 1.2rem 0;
+  line-height: 1.55;
 }
 .markdown-body pre code {
   background: transparent;
   border: none;
   padding: 0;
+  color: inherit;
 }
 .markdown-body table {
   width: 100%;
   border-collapse: collapse;
-  margin: 1rem 0;
+  margin: 1.25rem 0;
   font-size: 0.85rem;
   overflow-x: auto;
   display: block;
 }
 .markdown-body th,
 .markdown-body td {
-  border: 1px solid #27272a;
-  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--border-hairline);
+  padding: 0.65rem 0.85rem;
   text-align: left;
   vertical-align: top;
 }
 .markdown-body th {
-  background: #18181b;
-  color: #fafafa;
+  background-color: var(--bg-subtle);
+  color: var(--text-primary);
   font-weight: 600;
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.markdown-body td {
+  color: var(--text-secondary);
 }

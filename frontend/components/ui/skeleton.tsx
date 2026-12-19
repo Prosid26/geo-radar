@@ -4,10 +4,9 @@ export function Skeleton({ className }: { className?: string }) {
   return (
     <div
       className={cn(
-        "animate-pulse rounded-md bg-zinc-800/70",
+        "animate-pulse rounded-md bg-[var(--bg-subtle)]",
         className
       )}
     />
   );
 }
-

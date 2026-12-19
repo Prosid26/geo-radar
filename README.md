@@ -2,6 +2,15 @@
 
 AI-powered visibility intelligence platform tracking **Pilgrim** (`discoverpilgrim.com`) across generative AI answers, real Reddit buyer discussions, citation domains, opportunity gaps, and compliance-checked GEO content drafts in the Indian hair-fall & hair-growth category.
 
+## Live Deployment
+
+| Service | URL |
+|---------|-----|
+| **Live Dashboard (Vercel)** | https://geo-radar-rust.vercel.app |
+| **Live API (Render)** | https://geo-radar-n3z3.onrender.com |
+| **API Docs (Swagger)** | https://geo-radar-n3z3.onrender.com/docs |
+| **Health Check** | https://geo-radar-n3z3.onrender.com/api/health |
+
 ## Architecture
 
 ```

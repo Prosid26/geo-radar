@@ -6,17 +6,22 @@ interface KpiCardProps {
   value: string | number;
   subtitle?: string;
   badge?: string;
-  badgeTone?: "violet" | "emerald" | "amber" | "rose" | "zinc";
+  badgeTone?: "spruce" | "terracotta" | "ochre" | "neutral";
   icon?: React.ReactNode;
   highlight?: boolean;
+  hero?: boolean;
+  children?: React.ReactNode;
 }
 
 const TONE_MAP = {
-  violet: "bg-violet-500/15 text-violet-300 border-violet-500/30",
-  emerald: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
-  amber: "bg-amber-500/15 text-amber-300 border-amber-500/30",
-  rose: "bg-rose-500/15 text-rose-300 border-rose-500/30",
-  zinc: "bg-zinc-800 text-zinc-300 border-zinc-700",
+  spruce:
+    "bg-[var(--accent-spruce-tint)] text-[var(--accent-spruce)] border-[var(--accent-spruce-border)]",
+  terracotta:
+    "bg-[var(--accent-terracotta-tint)] text-[var(--accent-terracotta)] border-[var(--accent-terracotta-border)]",
+  ochre:
+    "bg-[var(--accent-ochre-tint)] text-[var(--accent-ochre)] border-[var(--accent-ochre-border)]",
+  neutral:
+    "bg-[var(--bg-subtle)] text-[var(--text-secondary)] border-[var(--border-hairline)]",
 };
 
 export function KpiCard({
@@ -24,42 +29,88 @@ export function KpiCard({
   value,
   subtitle,
   badge,
-  badgeTone = "violet",
+  badgeTone = "neutral",
   icon,
   highlight = false,
+  hero = false,
+  children,
 }: KpiCardProps) {
+  const isAccent = highlight || hero;
+
   return (
     <div
       className={cn(
-        "rounded-xl border bg-[#111114] p-4 transition-colors",
-        highlight
-          ? "border-violet-500/40 shadow-[0_0_24px_-12px_rgba(124,58,237,0.55)]"
-          : "border-[#27272A] hover:border-zinc-700"
+        "relative flex flex-col justify-between overflow-hidden rounded-lg border p-4 transition-colors apothecary-card",
+        hero
+          ? "border-[var(--accent-spruce-border-strong)] lg:col-span-2 p-5"
+          : isAccent
+          ? "border-[var(--accent-spruce-border-strong)]"
+          : "hover:border-[var(--border-hover)]"
       )}
     >
-      <div className="flex items-start justify-between gap-2">
-        <span className="text-xs font-medium text-zinc-400">{title}</span>
-        {icon && <div className="text-zinc-500">{icon}</div>}
-      </div>
-      <div className="mt-2 flex items-baseline gap-2">
-        <span className="text-2xl font-bold tracking-tight text-zinc-50 font-mono">
-          {value}
-        </span>
-        {badge && (
+      {hero && (
+        <span
+          aria-hidden="true"
+          className="absolute inset-x-0 top-0 h-[2px] bg-[var(--accent-spruce)]"
+        />
+      )}
+
+      <div>
+        <div className="flex items-start justify-between gap-2">
           <span
             className={cn(
-              "inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-medium",
-              TONE_MAP[badgeTone]
+              "font-mono text-[10px] font-medium uppercase tracking-[0.09em]",
+              hero ? "text-[var(--accent-spruce)]" : "text-[var(--text-muted)]"
             )}
           >
-            {badge}
+            {title}
           </span>
-        )}
+          {icon && (
+            <div
+              className={
+                isAccent
+                  ? "text-[var(--accent-spruce)]"
+                  : "text-[var(--text-muted)]"
+              }
+            >
+              {icon}
+            </div>
+          )}
+        </div>
+
+        <div className={cn("flex flex-wrap items-baseline gap-2.5", hero ? "mt-2" : "mt-2.5")}>
+          <span
+            className={cn(
+              "leading-none font-semibold tracking-tight tabular-nums",
+              hero
+                ? "font-display text-[36px] sm:text-[40px] font-medium tracking-[-0.03em] text-[var(--accent-spruce)]"
+                : isAccent
+                ? "font-mono text-[26px] text-[var(--accent-spruce)]"
+                : "font-mono text-[25px] text-[var(--text-primary)]"
+            )}
+          >
+            {value}
+          </span>
+          {badge && (
+            <span
+              className={cn(
+                "inline-flex items-center rounded border px-1.5 py-0.5 font-mono text-[10px] font-medium leading-none",
+                TONE_MAP[badgeTone]
+              )}
+            >
+              {badge}
+            </span>
+          )}
+        </div>
       </div>
+
+      {children}
+
       {subtitle && (
-        <p className="mt-1.5 text-[11px] text-zinc-400 truncate">{subtitle}</p>
+        <p className="mt-2.5 truncate text-[11.5px] text-[var(--text-secondary)]">
+          {subtitle}
+        </p>
       )}
     </div>
   );
 }
-

@@ -56,7 +56,7 @@ export function AppShell({
           setLastRunAt(runs[0].started_at);
         }
       } catch {
-        // leave previous lastRunAt
+        // retain previous timestamp
       }
     };
     poll();
@@ -74,7 +74,7 @@ export function AppShell({
   }, [onRefresh]);
 
   return (
-    <div className="min-h-screen bg-[#09090B] text-zinc-100">
+    <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)]">
       <Sidebar
         collapsed={sidebarCollapsed}
         onToggle={() => setSidebarCollapsed((c) => !c)}
@@ -99,7 +99,17 @@ export function AppShell({
           sidebarCollapsed ? "lg:pl-[72px]" : "lg:pl-64"
         )}
       >
-        <div className="mx-auto max-w-[1440px] p-4 lg:p-6 space-y-6">
+        <div className="mx-auto max-w-[1440px] p-4 lg:p-7 space-y-6">
+          <div className="border-b border-[var(--border-hairline)] pb-4">
+            <h1 className="font-display text-[28px] sm:text-[32px] font-medium leading-[1.12] tracking-[-0.025em] text-[var(--text-primary)]">
+              {title}
+            </h1>
+            {subtitle && (
+              <p className="mt-1.5 text-[13px] text-[var(--text-secondary)]">
+                {subtitle}
+              </p>
+            )}
+          </div>
           {children}
         </div>
       </main>

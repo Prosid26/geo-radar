@@ -25,6 +25,7 @@ import {
 import { AppShell } from "@/components/dashboard/app-shell";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui/error-state";
+import { useTheme } from "@/components/ui/theme-provider";
 import {
   api,
   ContentDraftDetail,
@@ -40,6 +41,9 @@ const DRAFT_LABELS: Record<string, string> = {
 };
 
 export default function ContentCompliancePage() {
+  const { theme } = useTheme();
+  const isDark = theme === "dark";
+
   const cachedOpps = peekApiCache<OpportunityItem[]>("/api/opportunities?limit=15");
   const cachedDrafts = peekApiCache<ContentDraftItem[]>("/api/content");
   const firstDraftId = cachedDrafts && cachedDrafts.length > 0 ? cachedDrafts[0].id : null;
@@ -153,34 +157,39 @@ export default function ContentCompliancePage() {
   return (
     <AppShell
       title="Content & Compliance"
-      subtitle="Opportunity gap matrix, publish-ready Markdown drafts, and 2-layer medical claims compliance audit"
+      subtitle="Opportunity gap matrix, editorial Markdown drafts, and 2-layer medical claims audit"
       onRefresh={loadData}
       isRefreshing={loading}
     >
       {error && <ErrorState message={error} onRetry={loadData} />}
 
-      {/* Opportunity Matrix */}
       <div className="grid gap-6 lg:grid-cols-5">
-        <div className="lg:col-span-3 rounded-xl border border-[#27272A] bg-[#111114] p-5">
-          <h2 className="text-sm font-semibold text-zinc-100">
+        <div className="lg:col-span-3 apothecary-card rounded-lg p-5 lg:p-6">
+          <h2 className="font-display text-lg font-medium tracking-[-0.015em] text-[var(--text-primary)]">
             Opportunity Matrix
           </h2>
-          <p className="text-xs text-zinc-400 mb-4">
-            Reddit demand mentions (X) vs Pilgrim SoV Gap % (Y) — top-right = highest priority
+          <p className="text-xs text-[var(--text-muted)] mb-4">
+            Reddit demand mentions (X) vs Pilgrim SoV Gap % (Y) — upper-right indicates highest priority
           </p>
           {loading && scatterData.length === 0 ? (
-            <Skeleton className="h-[240px] w-full" />
+            <Skeleton className="h-[250px] w-full" />
           ) : (
-            <div className="h-[240px] w-full">
+            <div className="h-[250px] w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <ScatterChart margin={{ top: 10, right: 16, left: -10, bottom: 10 }}>
-                  <CartesianGrid stroke="#27272A" strokeDasharray="3 3" />
+                  <CartesianGrid
+                    stroke={isDark ? "#1E3439" : "#E6E0D6"}
+                    strokeDasharray="3 3"
+                  />
                   <XAxis
                     type="number"
                     dataKey="demand"
                     name="Mentions"
-                    stroke="#71717A"
-                    fontSize={11}
+                    stroke={isDark ? "#9DB3B6" : "#475B5E"}
+                    fontSize={10.5}
+                    axisLine={{ stroke: isDark ? "#1E3439" : "#E0DAD0" }}
+                    tickLine={false}
+                    fontFamily="var(--font-mono)"
                   />
                   <YAxis
                     type="number"
@@ -188,17 +197,38 @@ export default function ContentCompliancePage() {
                     name="SoV Gap"
                     unit="%"
                     domain={[0, 105]}
-                    stroke="#71717A"
-                    fontSize={11}
+                    stroke={isDark ? "#9DB3B6" : "#475B5E"}
+                    fontSize={10.5}
+                    axisLine={false}
+                    tickLine={false}
+                    fontFamily="var(--font-mono)"
                   />
-                  <ZAxis type="number" dataKey="score" range={[60, 260]} name="Score" />
+                  <ZAxis type="number" dataKey="score" range={[70, 260]} name="Score" />
                   <Tooltip
-                    cursor={{ strokeDasharray: "3 3" }}
+                    cursor={{
+                      strokeDasharray: "3 3",
+                      stroke: isDark ? "#2C4A50" : "#C9C1B4",
+                    }}
                     contentStyle={{
-                      backgroundColor: "#09090B",
-                      borderColor: "#27272A",
-                      borderRadius: "8px",
+                      backgroundColor: isDark ? "#0B1618" : "#FFFFFF",
+                      borderColor: isDark ? "#2C4A50" : "#E0DAD0",
+                      borderRadius: "6px",
                       fontSize: "12px",
+                      color: isDark ? "#F1F6F5" : "#0E2023",
+                      fontFamily: "var(--font-mono)",
+                      boxShadow: isDark
+                        ? "0 8px 24px rgba(0,0,0,0.48)"
+                        : "0 6px 20px rgba(14,32,35,0.08)",
+                    }}
+                    itemStyle={{
+                      color: isDark ? "#F1F6F5" : "#0E2023",
+                      fontFamily: "var(--font-mono)",
+                      fontSize: 12,
+                    }}
+                    labelStyle={{
+                      color: isDark ? "#9DB3B6" : "#475B5E",
+                      fontWeight: 600,
+                      marginBottom: 4,
                     }}
                     formatter={(value: number, name: string) => [
                       name === "SoV Gap" ? `${value}%` : value,
@@ -206,23 +236,27 @@ export default function ContentCompliancePage() {
                     ]}
                     labelFormatter={() => "Opportunity"}
                   />
-                  <Scatter data={scatterData} fill="#7C3AED" fillOpacity={0.85} />
+                  <Scatter
+                    data={scatterData}
+                    fill={isDark ? "#E87A68" : "#CE5A48"}
+                    fillOpacity={0.88}
+                  />
                 </ScatterChart>
               </ResponsiveContainer>
             </div>
           )}
         </div>
 
-        <div className="lg:col-span-2 rounded-xl border border-[#27272A] bg-[#111114] overflow-hidden">
-          <div className="border-b border-[#27272A] px-5 py-4">
-            <h2 className="text-sm font-semibold text-zinc-100">
+        <div className="lg:col-span-2 apothecary-card rounded-lg overflow-hidden">
+          <div className="border-b border-[var(--border-hairline)] px-5 py-4">
+            <h2 className="font-display text-lg font-medium tracking-[-0.015em] text-[var(--text-primary)]">
               Publish-Ready Drafts ({drafts.length})
             </h2>
-            <p className="text-xs text-zinc-400">
-              Select a draft to inspect Markdown &amp; audit
+            <p className="text-xs text-[var(--text-muted)]">
+              Select a manuscript to read &amp; audit
             </p>
           </div>
-          <div className="divide-y divide-[#27272A]">
+          <div className="divide-y divide-[var(--border-hairline)]">
             {loading && drafts.length === 0 ? (
               <div className="p-4 space-y-3">
                 {Array.from({ length: 3 }).map((_, i) => (
@@ -237,22 +271,22 @@ export default function ContentCompliancePage() {
                   <button
                     key={d.id}
                     onClick={() => selectDraft(d.id)}
-                    className={`w-full px-5 py-3.5 text-left transition-colors ${
+                    className={`w-full px-5 py-4 text-left transition-colors ${
                       active
-                        ? "bg-violet-600/15 border-l-2 border-l-violet-500"
-                        : "hover:bg-zinc-900/40 border-l-2 border-l-transparent"
+                        ? "bg-[var(--accent-spruce-tint)] border-l-2 border-l-[var(--accent-spruce)]"
+                        : "hover:bg-[var(--bg-subtle)] border-l-2 border-l-transparent"
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-violet-300">
+                      <span className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-[var(--accent-spruce)]">
                         <FileText className="h-3 w-3" />
                         {DRAFT_LABELS[d.draft_type] || d.draft_type}
                       </span>
                       <span
                         className={
                           passed
-                            ? "inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-300"
-                            : "inline-flex items-center gap-1 rounded-full border border-rose-500/30 bg-rose-500/10 px-2 py-0.5 text-[10px] font-medium text-rose-300"
+                            ? "inline-flex items-center gap-1 rounded border border-[var(--accent-spruce-border)] bg-[var(--bg-surface)] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[var(--accent-spruce)]"
+                            : "inline-flex items-center gap-1 rounded border border-[var(--accent-terracotta-border)] bg-[var(--accent-terracotta-tint)] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[var(--accent-terracotta)]"
                         }
                       >
                         {passed ? (
@@ -263,7 +297,7 @@ export default function ContentCompliancePage() {
                         {passed ? "Passed" : "Flagged"}
                       </span>
                     </div>
-                    <p className="mt-1.5 text-xs font-medium text-zinc-100 line-clamp-2 leading-snug">
+                    <p className="mt-1.5 text-[13px] font-medium text-[var(--text-primary)] line-clamp-2 leading-snug">
                       {d.title}
                     </p>
                   </button>
@@ -274,21 +308,20 @@ export default function ContentCompliancePage() {
         </div>
       </div>
 
-      {/* Rendered Markdown Preview + 2-Layer Compliance Audit */}
       {selectedId && (
-        <div className="rounded-xl border border-[#27272A] bg-[#111114] overflow-hidden">
-          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-[#27272A] p-5">
+        <div className="apothecary-card rounded-lg overflow-clip">
+          <div className="sticky top-16 z-20 flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-[var(--border-hairline)] bg-[var(--bg-surface)] px-5 py-4">
             <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-medium text-emerald-300 inline-flex items-center gap-1">
+              <div className="flex flex-wrap items-center gap-2 font-mono text-[10.5px]">
+                <span className="inline-flex items-center gap-1 rounded border border-[var(--accent-spruce-border)] bg-[var(--accent-spruce-tint)] px-2 py-0.5 text-[var(--accent-spruce)]">
                   <ShieldCheck className="h-3 w-3" />
-                  Regex Layer: {regexCheck?.passed ? "Passed" : regexCheck ? "Failed" : "Pending"}
+                  Regex: {regexCheck?.passed ? "Passed" : regexCheck ? "Failed" : "Pending"}
                 </span>
-                <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-medium text-emerald-300 inline-flex items-center gap-1">
+                <span className="inline-flex items-center gap-1 rounded border border-[var(--accent-spruce-border)] bg-[var(--accent-spruce-tint)] px-2 py-0.5 text-[var(--accent-spruce)]">
                   <ShieldCheck className="h-3 w-3" />
-                  LLM Layer: {llmCheck?.passed ? "Passed" : llmCheck ? "Failed" : "Pending"}
+                  LLM: {llmCheck?.passed ? "Passed" : llmCheck ? "Failed" : "Pending"}
                 </span>
-                <span className="rounded-full border border-[#27272A] bg-zinc-900 px-2.5 py-0.5 text-[11px] font-mono text-zinc-300">
+                <span className="rounded border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[var(--text-secondary)] tabular-nums">
                   {totalViolations} Violations
                 </span>
               </div>
@@ -297,7 +330,7 @@ export default function ContentCompliancePage() {
                   href={selectedDetail.target_url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="mt-2 inline-flex items-center gap-1 text-[11px] font-mono text-violet-400 hover:text-violet-300"
+                  className="mt-2 inline-flex items-center gap-1 font-mono text-[10.5px] text-[var(--accent-spruce)] hover:underline underline-offset-4"
                 >
                   Target: {selectedDetail.target_url}
                   <ExternalLink className="h-3 w-3" />
@@ -309,12 +342,12 @@ export default function ContentCompliancePage() {
               <button
                 onClick={handleCopy}
                 disabled={!selectedDetail}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#27272A] bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-800 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--text-primary)] disabled:opacity-50 transition-colors"
               >
                 {copied ? (
                   <>
-                    <Check className="h-3.5 w-3.5 text-emerald-400" />
-                    Copied!
+                    <Check className="h-3.5 w-3.5 text-[var(--accent-spruce)]" />
+                    Copied
                   </>
                 ) : (
                   <>
@@ -326,7 +359,7 @@ export default function ContentCompliancePage() {
               <button
                 onClick={handleDownload}
                 disabled={!selectedDetail}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-violet-500 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-md bg-[var(--btn-primary-bg)] px-3.5 py-1.5 text-xs font-medium text-[var(--btn-primary-text)] hover:opacity-90 disabled:opacity-50 transition-opacity"
               >
                 <Download className="h-3.5 w-3.5" />
                 Download .md
@@ -334,10 +367,10 @@ export default function ContentCompliancePage() {
             </div>
           </div>
 
-          <div className="p-6">
+          <div className="mx-auto max-w-[780px] px-6 py-10 lg:px-10 lg:py-12">
             {detailLoading || !selectedDetail ? (
               <div className="space-y-3">
-                <Skeleton className="h-6 w-2/3" />
+                <Skeleton className="h-8 w-3/4" />
                 <Skeleton className="h-4 w-full" />
                 <Skeleton className="h-4 w-5/6" />
                 <Skeleton className="h-32 w-full" />
@@ -351,8 +384,8 @@ export default function ContentCompliancePage() {
                 </article>
 
                 {exampleUrls.length > 0 && (
-                  <div className="mt-6 border-t border-[#27272A] pt-4">
-                    <p className="text-[11px] font-semibold text-zinc-400 mb-2">
+                  <div className="mt-10 border-t border-[var(--border-hairline)] pt-6">
+                    <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)] mb-3">
                       Source Reddit Threads Grounding This Draft
                     </p>
                     <div className="flex flex-wrap gap-2">
@@ -362,7 +395,7 @@ export default function ContentCompliancePage() {
                           href={u}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 rounded-md border border-[#27272A] bg-zinc-900 px-2.5 py-1 text-[11px] font-mono text-zinc-300 hover:border-violet-500/50 hover:text-violet-200"
+                          className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 py-1 font-mono text-[10.5px] text-[var(--text-secondary)] hover:border-[var(--accent-spruce)] hover:text-[var(--accent-spruce)] transition-colors"
                         >
                           Reddit Thread {idx + 1}
                           <ExternalLink className="h-3 w-3" />
@@ -379,4 +412,3 @@ export default function ContentCompliancePage() {
     </AppShell>
   );
 }
-

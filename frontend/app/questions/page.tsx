@@ -111,36 +111,34 @@ export default function BuyerQuestionsPage() {
   return (
     <AppShell
       title="Buyer Questions"
-      subtitle="30 canonical question clusters synthesized from real Indian & global haircare Reddit threads"
+      subtitle="30 canonical question clusters synthesized from real haircare Reddit threads"
       onRefresh={loadData}
       isRefreshing={loading}
     >
       {error && <ErrorState message={error} onRetry={loadData} />}
 
-      {/* Search & Filter Toolbar */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-xl border border-[#27272A] bg-[#111114] p-4">
+      <div className="apothecary-card flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-lg p-4">
         <div className="relative flex-1 max-w-md">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
           <input
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search questions, topics, or subreddits..."
-            className="w-full rounded-lg border border-[#27272A] bg-[#09090B] py-2 pl-9 pr-3 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-violet-500 focus:outline-none"
+            placeholder="Search questions, topics, or subreddits…"
+            className="w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] py-2 pl-9 pr-3 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-spruce)] focus:bg-[var(--bg-surface)] focus:outline-none transition-colors"
           />
         </div>
-        <div className="flex items-center gap-2 text-xs text-zinc-400">
+        <div className="flex items-center gap-2 font-mono text-[11px] text-[var(--text-secondary)]">
           <span>
-            Showing <strong className="text-zinc-100 font-mono">{filtered.length}</strong> of{" "}
-            <strong className="text-zinc-100 font-mono">{clusters.length}</strong> groups
+            <strong className="text-[var(--text-primary)] tabular-nums">{filtered.length}</strong> /{" "}
+            <strong className="text-[var(--text-primary)] tabular-nums">{clusters.length}</strong> groups
           </span>
-          <span className="text-zinc-600">•</span>
-          <span className="text-[11px] text-zinc-500">Click any row to inspect threads</span>
+          <span className="text-[var(--border-hairline)]">|</span>
+          <span className="text-[var(--text-muted)]">Select a row to inspect threads</span>
         </div>
       </div>
 
-      {/* Questions Table */}
-      <div className="rounded-xl border border-[#27272A] bg-[#111114] overflow-hidden">
+      <div className="apothecary-card rounded-lg overflow-hidden">
         {loading && clusters.length === 0 ? (
           <div className="p-5 space-y-3">
             {Array.from({ length: 10 }).map((_, i) => (
@@ -150,12 +148,12 @@ export default function BuyerQuestionsPage() {
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="border-b border-[#27272A] bg-zinc-900/60 text-[11px] uppercase tracking-wider text-zinc-500">
+              <thead className="border-b border-[var(--border-hairline)] bg-[var(--bg-subtle)] font-mono text-[10px] uppercase tracking-[0.08em] text-[var(--text-muted)]">
                 <tr>
                   <th className="px-4 py-3 font-medium">
                     <button
                       onClick={() => toggleSort("group_id")}
-                      className="inline-flex items-center gap-1 hover:text-zinc-200"
+                      className="inline-flex items-center gap-1 hover:text-[var(--text-primary)]"
                     >
                       # <ArrowUpDown className="h-3 w-3" />
                     </button>
@@ -164,7 +162,7 @@ export default function BuyerQuestionsPage() {
                   <th className="px-3 py-3 font-medium text-right">
                     <button
                       onClick={() => toggleSort("mentions")}
-                      className="inline-flex items-center gap-1 hover:text-zinc-200"
+                      className="inline-flex items-center gap-1 hover:text-[var(--text-primary)]"
                     >
                       Mentions <ArrowUpDown className="h-3 w-3" />
                     </button>
@@ -172,7 +170,7 @@ export default function BuyerQuestionsPage() {
                   <th className="px-3 py-3 font-medium text-right">
                     <button
                       onClick={() => toggleSort("demand_score")}
-                      className="inline-flex items-center gap-1 hover:text-zinc-200"
+                      className="inline-flex items-center gap-1 hover:text-[var(--text-primary)]"
                     >
                       Demand <ArrowUpDown className="h-3 w-3" />
                     </button>
@@ -180,57 +178,54 @@ export default function BuyerQuestionsPage() {
                   <th className="px-3 py-3 font-medium text-right">
                     <button
                       onClick={() => toggleSort("latest_date")}
-                      className="inline-flex items-center gap-1 hover:text-zinc-200"
+                      className="inline-flex items-center gap-1 hover:text-[var(--text-primary)]"
                     >
                       Latest <ArrowUpDown className="h-3 w-3" />
                     </button>
                   </th>
-                  <th className="px-4 py-3 font-medium">Example Threads</th>
+                  <th className="px-4 py-3 font-medium">Sources</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#27272A]">
+              <tbody className="divide-y divide-[var(--border-hairline)]">
                 {filtered.map((c, idx) => (
                   <tr
                     key={c.id}
                     onClick={() => openDrawer(c.id)}
-                    className="cursor-pointer hover:bg-violet-500/5 transition-colors"
+                    className="group cursor-pointer hover:bg-[var(--bg-subtle)] transition-colors"
                   >
-                    <td className="px-4 py-3.5 font-mono text-zinc-500">
+                    <td className="px-4 py-3.5 font-mono text-[var(--text-muted)] tabular-nums">
                       {c.group_id ?? idx + 1}
                     </td>
                     <td className="px-4 py-3.5 max-w-md">
-                      <p className="font-medium text-zinc-100 leading-snug">
+                      <p className="font-medium text-[var(--text-primary)] leading-snug group-hover:text-[var(--accent-spruce)] transition-colors">
                         {c.question}
                       </p>
                       <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                         {c.label && (
-                          <span className="rounded-md border border-violet-500/30 bg-violet-500/10 px-1.5 py-0.5 text-[10px] font-medium text-violet-300">
+                          <span className="rounded border border-[var(--accent-spruce-border)] bg-[var(--accent-spruce-tint)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--accent-spruce)]">
                             {c.label}
                           </span>
                         )}
                         {c.subreddits.slice(0, 3).map((sub) => (
                           <span
                             key={sub}
-                            className="rounded-md border border-[#27272A] bg-zinc-900 px-1.5 py-0.5 text-[10px] font-mono text-zinc-400"
+                            className="rounded border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-secondary)]"
                           >
                             r/{sub}
                           </span>
                         ))}
                       </div>
                     </td>
-                    <td className="px-3 py-3.5 text-right font-mono font-semibold text-zinc-200">
+                    <td className="px-3 py-3.5 text-right font-mono font-semibold text-[var(--text-primary)] tabular-nums">
                       {c.mentions}
                     </td>
-                    <td className="px-3 py-3.5 text-right font-mono text-emerald-300">
+                    <td className="px-3 py-3.5 text-right font-mono font-medium text-[var(--accent-spruce)] tabular-nums">
                       {c.demand_score !== null ? c.demand_score.toFixed(1) : "—"}
                     </td>
-                    <td className="px-3 py-3.5 text-right font-mono text-zinc-400 whitespace-nowrap">
+                    <td className="px-3 py-3.5 text-right font-mono text-[var(--text-secondary)] whitespace-nowrap tabular-nums">
                       {c.latest_date || "—"}
                     </td>
-                    <td
-                      className="px-4 py-3.5"
-                      onClick={(e) => e.stopPropagation()}
-                    >
+                    <td className="px-4 py-3.5" onClick={(e) => e.stopPropagation()}>
                       <div className="flex flex-wrap gap-1.5">
                         {c.example_urls.slice(0, 2).map((u, ui) => (
                           <a
@@ -238,7 +233,7 @@ export default function BuyerQuestionsPage() {
                             href={u}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 rounded-md border border-[#27272A] bg-zinc-900 px-2 py-0.5 text-[10px] text-zinc-300 hover:border-violet-500/50 hover:text-violet-200 transition-colors"
+                            className="inline-flex items-center gap-1 rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-0.5 font-mono text-[10px] text-[var(--text-secondary)] hover:border-[var(--accent-spruce)] hover:text-[var(--accent-spruce)] transition-colors"
                           >
                             Thread {ui + 1}
                             <ExternalLink className="h-2.5 w-2.5" />
@@ -250,10 +245,7 @@ export default function BuyerQuestionsPage() {
                 ))}
                 {filtered.length === 0 && (
                   <tr>
-                    <td
-                      colSpan={6}
-                      className="px-4 py-10 text-center text-zinc-500"
-                    >
+                    <td colSpan={6} className="px-4 py-10 text-center text-[var(--text-muted)]">
                       No question groups match your search.
                     </td>
                   </tr>
@@ -264,26 +256,25 @@ export default function BuyerQuestionsPage() {
         )}
       </div>
 
-      {/* Slide-Over Thread Drawer */}
       {selectedId && (
         <div className="fixed inset-0 z-50 flex justify-end">
           <div
-            className="fixed inset-0 bg-black/70 backdrop-blur-sm"
+            className="fixed inset-0 bg-black/45"
             onClick={() => setSelectedId(null)}
           />
-          <aside className="relative z-10 flex h-full w-full max-w-xl flex-col border-l border-[#27272A] bg-[#0D0D10] shadow-2xl">
-            <div className="flex items-start justify-between border-b border-[#27272A] p-5 gap-4">
+          <aside className="relative z-10 flex h-full w-full max-w-xl flex-col border-l border-[var(--border-hairline)] bg-[var(--bg-canvas)] shadow-2xl">
+            <div className="flex items-start justify-between border-b border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 gap-4">
               <div className="min-w-0">
-                <p className="text-[11px] font-mono uppercase tracking-wider text-violet-400">
-                  Cluster Evidence Threads
+                <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--accent-spruce)]">
+                  Source Evidence
                 </p>
-                <h2 className="mt-1 text-base font-semibold text-zinc-100 leading-snug">
-                  {detail?.question || "Loading question..."}
+                <h2 className="mt-1 font-display text-xl font-medium tracking-[-0.02em] text-[var(--text-primary)] leading-snug">
+                  {detail?.question || "Loading question…"}
                 </h2>
               </div>
               <button
                 onClick={() => setSelectedId(null)}
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#27272A] text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-[var(--border-hairline)] text-[var(--text-secondary)] hover:border-[var(--text-primary)] hover:text-[var(--text-primary)]"
                 aria-label="Close drawer"
               >
                 <X className="h-4 w-4" />
@@ -293,7 +284,7 @@ export default function BuyerQuestionsPage() {
             <div className="flex-1 overflow-y-auto p-5 space-y-3">
               {detailLoading ? (
                 Array.from({ length: 5 }).map((_, i) => (
-                  <Skeleton key={i} className="h-24 w-full rounded-xl" />
+                  <Skeleton key={i} className="h-24 w-full rounded-lg" />
                 ))
               ) : detailError ? (
                 <ErrorState
@@ -302,16 +293,16 @@ export default function BuyerQuestionsPage() {
                 />
               ) : detail ? (
                 <>
-                  <div className="flex flex-wrap gap-2 pb-2 text-[11px]">
-                    <span className="rounded-full border border-violet-500/30 bg-violet-500/10 px-2.5 py-0.5 font-mono text-violet-300">
+                  <div className="flex flex-wrap gap-2 pb-2 font-mono text-[10.5px]">
+                    <span className="rounded border border-[var(--accent-spruce-border)] bg-[var(--accent-spruce-tint)] px-2 py-0.5 text-[var(--accent-spruce)] tabular-nums">
                       {detail.members.length} linked threads
                     </span>
-                    <span className="rounded-full border border-[#27272A] bg-zinc-900 px-2.5 py-0.5 font-mono text-zinc-300">
-                      Recency: {detail.recency_score}/100
+                    <span className="rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-0.5 text-[var(--text-secondary)] tabular-nums">
+                      Recency {detail.recency_score}/100
                     </span>
                     {detail.latest_date && (
-                      <span className="rounded-full border border-[#27272A] bg-zinc-900 px-2.5 py-0.5 font-mono text-zinc-300">
-                        Latest: {detail.latest_date}
+                      <span className="rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-0.5 text-[var(--text-muted)] tabular-nums">
+                        Latest {detail.latest_date}
                       </span>
                     )}
                   </div>
@@ -319,13 +310,13 @@ export default function BuyerQuestionsPage() {
                   {detail.members.map((m) => (
                     <div
                       key={m.source_post_id}
-                      className="rounded-xl border border-[#27272A] bg-[#111114] p-4 hover:border-zinc-700 transition-colors"
+                      className="apothecary-card rounded-lg p-4 hover:border-[var(--border-hover)] transition-colors"
                     >
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                        <span className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-emerald-300">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[10.5px]">
+                        <span className="rounded border border-[var(--accent-spruce-border)] bg-[var(--accent-spruce-tint)] px-2 py-0.5 font-mono text-[var(--accent-spruce)]">
                           r/{m.subreddit || "reddit"}
                         </span>
-                        <div className="flex items-center gap-3 text-zinc-500 font-mono">
+                        <div className="flex items-center gap-3 font-mono text-[var(--text-muted)] tabular-nums">
                           {typeof m.score === "number" && (
                             <span className="inline-flex items-center gap-1">
                               <ThumbsUp className="h-3 w-3" /> {m.score}
@@ -345,27 +336,27 @@ export default function BuyerQuestionsPage() {
                         </div>
                       </div>
 
-                      <p className="mt-2 text-xs font-medium text-zinc-100 leading-relaxed">
+                      <p className="mt-2.5 text-[13px] font-medium text-[var(--text-primary)] leading-relaxed">
                         {m.title || m.question_text}
                       </p>
 
                       {m.snippet && (
-                        <p className="mt-1.5 text-[11px] text-zinc-400 leading-relaxed">
+                        <p className="mt-1.5 text-xs text-[var(--text-secondary)] leading-relaxed">
                           {m.snippet}
                         </p>
                       )}
 
-                      <div className="mt-3 flex items-center justify-between">
-                        <span className="text-[10px] font-mono text-zinc-500">
-                          Similarity: {m.similarity_score}%
+                      <div className="mt-3 flex items-center justify-between border-t border-[var(--border-hairline)] pt-2.5">
+                        <span className="font-mono text-[10px] text-[var(--text-muted)] tabular-nums">
+                          Similarity {m.similarity_score}%
                         </span>
                         <a
                           href={m.url}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 text-[11px] font-medium text-violet-400 hover:text-violet-300"
+                          className="inline-flex items-center gap-1 font-mono text-[11px] font-medium text-[var(--accent-spruce)] hover:underline underline-offset-4"
                         >
-                          Open on Reddit <ExternalLink className="h-3 w-3" />
+                          Open Thread <ExternalLink className="h-3 w-3" />
                         </a>
                       </div>
                     </div>
@@ -379,4 +370,3 @@ export default function BuyerQuestionsPage() {
     </AppShell>
   );
 }
-

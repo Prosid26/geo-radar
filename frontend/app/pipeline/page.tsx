@@ -56,7 +56,7 @@ function extractRunMetrics(run: PipelineRunItem): ParsedRunMetrics {
     return {
       step,
       trigger,
-      note: `${sov.total_questions} q • ${(sov.models_completed as string[] | undefined)?.length ?? 0} models`,
+      note: `${sov.total_questions} q · ${(sov.models_completed as string[] | undefined)?.length ?? 0} models`,
     };
   }
 
@@ -118,7 +118,7 @@ export default function PipelineSchedulePage() {
       const res = await api.triggerPipeline(step, secret.trim() || undefined);
       setTriggerBanner({
         tone: "success",
-        text: `Triggered '${step}' successfully (Run ${res.run_id.slice(0, 8)} • ${res.status}).`,
+        text: `Triggered '${step}' successfully (Run ${res.run_id.slice(0, 8)} · ${res.status}).`,
       });
       await loadData();
     } catch (e) {
@@ -134,32 +134,31 @@ export default function PipelineSchedulePage() {
   return (
     <AppShell
       title="Pipeline & Schedule"
-      subtitle="Audit every execution run, verify idempotency, trigger manual refreshes, and monitor weekly automation"
+      subtitle="Execution ledger, idempotency verification, manual triggers, and weekly automation"
       onRefresh={loadData}
       isRefreshing={loading}
     >
       {error && <ErrorState message={error} onRetry={loadData} />}
 
-      {/* Trigger Controls + Weekly Schedule Card */}
       <div className="grid gap-6 lg:grid-cols-3">
-        <div className="lg:col-span-2 rounded-xl border border-[#27272A] bg-[#111114] p-5 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+        <div className="lg:col-span-2 apothecary-card rounded-lg p-5 lg:p-6 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div>
-              <h2 className="text-sm font-semibold text-zinc-100">
-                Trigger Pipeline
-              </h2>
-              <p className="text-xs text-zinc-400">
-                Run individual stages or full end-to-end refresh via FastAPI
+              <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--accent-spruce)]">
+                Manual Execution
               </p>
+              <h2 className="mt-0.5 font-display text-xl font-medium tracking-[-0.015em] text-[var(--text-primary)]">
+                Trigger Live Pipeline
+              </h2>
             </div>
             <div className="relative">
-              <KeyRound className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
+              <KeyRound className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
               <input
                 type="password"
                 value={secret}
                 onChange={(e) => setSecret(e.target.value)}
                 placeholder="X-Pipeline-Secret (optional)"
-                className="rounded-lg border border-[#27272A] bg-[#09090B] py-1.5 pl-8 pr-3 text-xs font-mono text-zinc-100 placeholder:text-zinc-500 focus:border-violet-500 focus:outline-none w-56"
+                className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] py-1.5 pl-8 pr-3 font-mono text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-spruce)] focus:bg-[var(--bg-surface)] focus:outline-none w-56"
               />
             </div>
           </div>
@@ -182,8 +181,8 @@ export default function PipelineSchedulePage() {
                   disabled={triggeringStep !== null}
                   className={
                     isAll
-                      ? "inline-flex items-center gap-2 rounded-lg bg-violet-600 px-4 py-2 text-xs font-semibold text-white hover:bg-violet-500 disabled:opacity-50 transition-colors"
-                      : "inline-flex items-center gap-2 rounded-lg border border-[#27272A] bg-zinc-900 px-4 py-2 text-xs font-medium text-zinc-200 hover:bg-zinc-800 disabled:opacity-50 transition-colors"
+                      ? "inline-flex items-center gap-2 rounded-md bg-[var(--btn-primary-bg)] px-4 py-2 text-xs font-medium text-[var(--btn-primary-text)] hover:opacity-90 disabled:opacity-50 transition-opacity"
+                      : "inline-flex items-center gap-2 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-2 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-50 transition-colors"
                   }
                 >
                   {busy ? (
@@ -191,7 +190,7 @@ export default function PipelineSchedulePage() {
                   ) : (
                     <Play className="h-3.5 w-3.5" />
                   )}
-                  {busy ? `Running ${btn.label}...` : btn.label}
+                  {busy ? `Running ${btn.label}…` : btn.label}
                 </button>
               );
             })}
@@ -199,10 +198,10 @@ export default function PipelineSchedulePage() {
 
           {triggerBanner && (
             <div
-              className={`rounded-lg border px-3 py-2 text-xs ${
+              className={`rounded-md border px-3 py-2 font-mono text-[11px] ${
                 triggerBanner.tone === "success"
-                  ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
-                  : "border-rose-500/30 bg-rose-500/10 text-rose-300"
+                  ? "border-[var(--accent-spruce-border)] bg-[var(--accent-spruce-tint)] text-[var(--accent-spruce)]"
+                  : "border-[var(--accent-terracotta-border)] bg-[var(--accent-terracotta-tint)] text-[var(--accent-terracotta)]"
               }`}
             >
               {triggerBanner.text}
@@ -210,50 +209,48 @@ export default function PipelineSchedulePage() {
           )}
         </div>
 
-        {/* GitHub Actions Weekly Schedule Card */}
-        <div className="rounded-xl border border-[#27272A] bg-[#111114] p-5 flex flex-col justify-between">
+        <div className="apothecary-card rounded-lg p-5 lg:p-6 flex flex-col justify-between">
           <div>
             <div className="flex items-center gap-2">
-              <CalendarClock className="h-4 w-4 text-violet-400" />
-              <h2 className="text-sm font-semibold text-zinc-100">
-                Weekly Automation
+              <CalendarClock className="h-4 w-4 text-[var(--accent-spruce)]" />
+              <h2 className="font-display text-lg font-medium tracking-[-0.015em] text-[var(--text-primary)]">
+                Weekly Schedule
               </h2>
             </div>
-            <p className="mt-1 text-xs text-zinc-400">
-              Configured via <code className="font-mono text-zinc-300">.github/workflows/weekly-pipeline.yml</code>
+            <p className="mt-1 font-mono text-[10px] text-[var(--text-muted)]">
+              .github/workflows/weekly-pipeline.yml
             </p>
-            <div className="mt-4 space-y-2 text-xs">
-              <div className="flex items-center justify-between rounded-lg border border-[#27272A] bg-[#09090B] px-3 py-2">
-                <span className="text-zinc-400">Schedule</span>
-                <span className="font-mono text-zinc-200">0 6 * * 1 (UTC)</span>
+            <div className="mt-4 space-y-2 text-[11px] font-mono">
+              <div className="flex items-center justify-between rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 py-2">
+                <span className="text-[var(--text-muted)]">CRON (UTC)</span>
+                <span className="text-[var(--text-primary)]">0 6 * * 1</span>
               </div>
-              <div className="flex items-center justify-between rounded-lg border border-[#27272A] bg-[#09090B] px-3 py-2">
-                <span className="text-zinc-400">IST Window</span>
-                <span className="font-mono text-zinc-200">Mon 11:30 AM</span>
+              <div className="flex items-center justify-between rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 py-2">
+                <span className="text-[var(--text-muted)]">IST WINDOW</span>
+                <span className="text-[var(--text-primary)]">Mon 11:30 AM</span>
               </div>
-              <div className="flex items-center justify-between rounded-lg border border-[#27272A] bg-[#09090B] px-3 py-2">
-                <span className="text-zinc-400">Manual Dispatch</span>
-                <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-300">
-                  Enabled
+              <div className="flex items-center justify-between rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 py-2">
+                <span className="text-[var(--text-muted)]">DISPATCH</span>
+                <span className="rounded border border-[var(--accent-spruce-border)] bg-[var(--accent-spruce-tint)] px-1.5 py-0.5 text-[9.5px] text-[var(--accent-spruce)]">
+                  ENABLED
                 </span>
               </div>
             </div>
           </div>
-          <p className="mt-3 text-[10px] text-zinc-500">
-            Uploads <code className="font-mono">output/</code> CSVs &amp; Markdown drafts as workflow artifacts on every run.
+          <p className="mt-3 text-[10.5px] text-[var(--text-muted)]">
+            Archives <code className="font-mono text-[var(--text-secondary)]">output/</code> CSVs &amp; Markdown drafts on every run.
           </p>
         </div>
       </div>
 
-      {/* Full Run Audit Table */}
-      <div className="rounded-xl border border-[#27272A] bg-[#111114] overflow-hidden">
-        <div className="flex items-center justify-between border-b border-[#27272A] px-5 py-4">
+      <div className="apothecary-card rounded-lg overflow-hidden">
+        <div className="flex items-center justify-between border-b border-[var(--border-hairline)] px-5 py-4">
           <div>
-            <h2 className="text-sm font-semibold text-zinc-100">
+            <h2 className="font-display text-lg font-medium tracking-[-0.015em] text-[var(--text-primary)]">
               Pipeline Run Audit Log ({runs.length})
             </h2>
-            <p className="text-xs text-zinc-400">
-              Live execution history from PostgreSQL (look for <strong className="text-emerald-300">inserted: 0</strong> idempotent re-runs)
+            <p className="text-xs text-[var(--text-muted)]">
+              Live PostgreSQL trace — <strong className="text-[var(--accent-spruce)]">inserted: 0</strong> verifies strict idempotency
             </p>
           </div>
           <button
@@ -261,7 +258,7 @@ export default function PipelineSchedulePage() {
               clearApiCache();
               loadData();
             }}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#27272A] bg-zinc-900 px-2.5 py-1 text-[11px] text-zinc-300 hover:bg-zinc-800"
+            className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-1 font-mono text-[10.5px] text-[var(--text-primary)] hover:border-[var(--text-primary)] transition-colors"
           >
             <RefreshCw className="h-3 w-3" /> Reload
           </button>
@@ -276,7 +273,7 @@ export default function PipelineSchedulePage() {
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="border-b border-[#27272A] bg-zinc-900/60 text-[11px] uppercase tracking-wider text-zinc-500">
+              <thead className="border-b border-[var(--border-hairline)] bg-[var(--bg-subtle)] font-mono text-[10px] uppercase tracking-[0.08em] text-[var(--text-muted)]">
                 <tr>
                   <th className="px-5 py-3 font-medium">Run / Step</th>
                   <th className="px-3 py-3 font-medium">Status</th>
@@ -287,7 +284,7 @@ export default function PipelineSchedulePage() {
                   <th className="px-5 py-3 font-medium text-right">Started</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#27272A]">
+              <tbody className="divide-y divide-[var(--border-hairline)]">
                 {runs.map((r) => {
                   const m = extractRunMetrics(r);
                   const isIdempotentIngest =
@@ -300,41 +297,45 @@ export default function PipelineSchedulePage() {
                   return (
                     <tr
                       key={r.id}
-                      className="hover:bg-zinc-900/40 transition-colors"
+                      className={
+                        isIdempotentIngest
+                          ? "bg-[var(--accent-spruce-tint)] hover:opacity-95 transition-opacity"
+                          : "hover:bg-[var(--bg-subtle)] transition-colors"
+                      }
                     >
                       <td className="px-5 py-3.5">
                         <div className="flex items-center gap-2">
-                          <span className="font-semibold capitalize text-zinc-100">
+                          <span className="font-semibold capitalize text-[var(--text-primary)]">
                             {m.step}
                           </span>
-                          <span className="rounded-md border border-[#27272A] bg-zinc-900 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
+                          <span className="rounded border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-muted)]">
                             {r.id.slice(0, 8)}
                           </span>
                           {isIdempotentIngest && (
-                            <span className="rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-emerald-300">
+                            <span className="rounded border border-[var(--accent-spruce-border)] bg-[var(--bg-surface)] px-2 py-0.5 font-mono text-[10px] font-medium text-[var(--accent-spruce)]">
                               Idempotent ✓
                             </span>
                           )}
                         </div>
                         {m.note && (
-                          <p className="mt-0.5 text-[11px] font-mono text-zinc-500">
+                          <p className="mt-0.5 font-mono text-[10.5px] text-[var(--text-muted)]">
                             {m.note}
                           </p>
                         )}
                         {r.error_message && (
-                          <p className="mt-0.5 text-[11px] text-rose-400 truncate max-w-md">
+                          <p className="mt-0.5 text-[11px] text-[var(--accent-terracotta)] truncate max-w-md">
                             {r.error_message}
                           </p>
                         )}
                       </td>
                       <td className="px-3 py-3.5">
                         <span
-                          className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium capitalize ${
+                          className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 font-mono text-[10px] font-medium capitalize ${
                             ok
-                              ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+                              ? "border-[var(--accent-spruce-border)] bg-[var(--accent-spruce-tint)] text-[var(--accent-spruce)]"
                               : running
-                              ? "border-amber-500/30 bg-amber-500/10 text-amber-300"
-                              : "border-rose-500/30 bg-rose-500/10 text-rose-300"
+                              ? "border-[var(--accent-ochre-border)] bg-[var(--accent-ochre-tint)] text-[var(--accent-ochre)]"
+                              : "border-[var(--accent-terracotta-border)] bg-[var(--accent-terracotta-tint)] text-[var(--accent-terracotta)]"
                           }`}
                         >
                           {ok ? (
@@ -347,19 +348,19 @@ export default function PipelineSchedulePage() {
                           {r.status}
                         </span>
                       </td>
-                      <td className="px-3 py-3.5 text-right font-mono text-zinc-300">
+                      <td className="px-3 py-3.5 text-right font-mono text-[var(--text-secondary)] tabular-nums">
                         {m.fetched !== undefined ? m.fetched.toLocaleString() : "—"}
                       </td>
-                      <td className="px-3 py-3.5 text-right font-mono font-semibold text-zinc-100">
+                      <td className="px-3 py-3.5 text-right font-mono font-semibold text-[var(--text-primary)] tabular-nums">
                         {m.inserted !== undefined ? m.inserted.toLocaleString() : "—"}
                       </td>
-                      <td className="px-3 py-3.5 text-right font-mono text-zinc-300">
+                      <td className="px-3 py-3.5 text-right font-mono text-[var(--text-secondary)] tabular-nums">
                         {m.updated !== undefined ? m.updated.toLocaleString() : "—"}
                       </td>
-                      <td className="px-3 py-3.5 text-right font-mono text-zinc-400">
+                      <td className="px-3 py-3.5 text-right font-mono text-[var(--text-muted)] tabular-nums">
                         {m.discarded !== undefined ? m.discarded.toLocaleString() : "—"}
                       </td>
-                      <td className="px-5 py-3.5 text-right font-mono text-[11px] text-zinc-400 whitespace-nowrap">
+                      <td className="px-5 py-3.5 text-right font-mono text-[10.5px] text-[var(--text-secondary)] whitespace-nowrap tabular-nums">
                         {formatDateTime(r.started_at)}
                       </td>
                     </tr>
@@ -367,10 +368,7 @@ export default function PipelineSchedulePage() {
                 })}
                 {runs.length === 0 && (
                   <tr>
-                    <td
-                      colSpan={7}
-                      className="px-5 py-10 text-center text-zinc-500"
-                    >
+                    <td colSpan={7} className="px-5 py-10 text-center text-[var(--text-muted)]">
                       No pipeline runs recorded yet.
                     </td>
                   </tr>
@@ -383,4 +381,3 @@ export default function PipelineSchedulePage() {
     </AppShell>
   );
 }
-

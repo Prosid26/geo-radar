@@ -216,3 +216,35 @@
   - All 6 Next.js routes returned **`200 OK`** (`next_error=False`).
   - All 9 FastAPI endpoints returned **`200 OK`** with live Supabase data (`source_posts: 260`, `question_clusters: 30`, `model_answers: 56`, `citations: 34`, `content_drafts: 3/3 compliance passed`, `pilgrim_sov_pct: 44.64%`).
 - Visual Chrome inspection could not connect because remote debugging (`DevToolsActivePort`) was not enabled in Chrome; HTTP + production build checks passed cleanly.
+
+---
+
+## 2026-12-19 — Caching, Multi-Origin CORS & Production Deployment
+
+### Live Deployment URLs
+- **Live Dashboard (Vercel):** https://geo-radar-rust.vercel.app
+- **Live API (Render):** https://geo-radar-n3z3.onrender.com
+- **API Docs:** https://geo-radar-n3z3.onrender.com/docs
+- **Health Check:** https://geo-radar-n3z3.onrender.com/api/health
+
+### Performance & Instant Navigation
+- **Frontend caching & prefetching (`frontend/lib/api.ts`, `frontend/components/dashboard/app-shell.tsx`):**
+  - Added module-level `GET` response cache (120s default TTL, 30s TTL for `/api/health` and header `lastRun`) and in-flight promise deduplication for StrictMode / concurrent requests.
+  - Added `clearApiCache()` wired to header **Refresh**, `/pipeline` **Reload**, and `POST /api/pipeline/*` triggers.
+  - Added `peekApiCache()` and `peekHeaderStatus()` for synchronous cache hydration across all 6 pages (`/`, `/questions`, `/sov`, `/citations`, `/content`, `/pipeline`), eliminating skeleton flashes on tab switches and `"Connecting"` flicker in the header.
+  - Added one-time background `prefetchAllTabs()` on initial client mount to warm all 6 routes and the first content draft detail.
+- **Backend TTL cache & startup warmup (`backend/app/api/routes/geo_radar.py`, `backend/app/main.py`):**
+  - Added thread-safe **300-second** in-memory read-through TTL cache on `/api/overview`, `/api/questions`, `/api/sov/summary`, `/api/sov/citations`, `/api/sov/answers`, `/api/opportunities`, and `/api/content`, automatically invalidated via `clear_geo_cache()` on every `POST /api/pipeline/*` trigger.
+  - Added non-blocking `asyncio.to_thread(warm_geo_cache_sync)` background warmup in FastAPI `lifespan` startup for PostgreSQL (skipped automatically during `pytest` via `PYTEST_CURRENT_TEST`).
+
+### Multi-Origin CORS
+- Updated `backend/app/core/config.py` (`settings.cors_origins`) and `backend/app/main.py` (`CORSMiddleware`) to parse comma-separated `FRONTEND_ORIGIN` values (e.g., local dev origins + `https://geo-radar-rust.vercel.app`) with whitespace and trailing-slash normalization.
+
+### Deployment & Automation Setup
+- **Render (Backend API):** Deployed from `render.yaml` (`rootDir: backend`, `alembic upgrade head && python -m scripts.seed` pre-deploy command, `/api/health` health check, PostgreSQL/Gemini/OpenRouter/CORS env vars).
+- **Vercel (Frontend Dashboard):** Deployed `frontend/` connected to `NEXT_PUBLIC_API_URL=https://geo-radar-n3z3.onrender.com`.
+- **GitHub Actions (Weekly Pipeline):** Configured `.github/workflows/weekly-pipeline.yml` (cron `0 6 * * 1` UTC / Monday 11:30 AM IST + `workflow_dispatch` with step selector) to migrate, seed, run the pipeline, and upload `output/` artifacts.
+
+### Final Verification
+- Backend `pytest -q`: **`23 passed in 2.33s`** (includes tests for `cors_origins` parsing and TTL cache set/get/expiry/clear).
+- Frontend `npm run build`: **Passed with 0 TypeScript / ESLint errors** across all 6 static routes.

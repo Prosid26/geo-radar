@@ -1,23 +1,49 @@
 import type { Metadata } from "next";
-import { Inter, JetBrains_Mono } from "next/font/google";
+import { Newsreader, Plus_Jakarta_Sans, IBM_Plex_Mono } from "next/font/google";
+import { ThemeProvider } from "@/components/ui/theme-provider";
 import "./globals.css";
 
-const inter = Inter({
+const newsreader = Newsreader({
   subsets: ["latin"],
+  weight: ["400", "500", "600"],
+  style: ["normal", "italic"],
+  variable: "--font-display",
+  display: "swap",
+  adjustFontFallback: false,
+});
+
+const plusJakarta = Plus_Jakarta_Sans({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
   variable: "--font-sans",
   display: "swap",
 });
 
-const jetbrainsMono = JetBrains_Mono({
+const ibmPlexMono = IBM_Plex_Mono({
   subsets: ["latin"],
+  weight: ["400", "500", "600"],
   variable: "--font-mono",
   display: "swap",
 });
 
 export const metadata: Metadata = {
-  title: "GEO Radar | Generative Engine Optimization Intelligence",
-  description: "AI-powered visibility intelligence platform for Pilgrim",
+  title: "GEO Radar — Pilgrim Haircare Intelligence",
+  description:
+    "Editorial AI visibility intelligence tracking Pilgrim across Indian hair-fall & hair-growth generative answers.",
 };
+
+const themeInitScript = `
+(function() {
+  try {
+    var t = localStorage.getItem('geo-radar-theme');
+    if (t === 'dark') {
+      document.documentElement.classList.add('dark');
+    } else {
+      document.documentElement.classList.remove('dark');
+    }
+  } catch (e) {}
+})();
+`;
 
 export default function RootLayout({
   children,
@@ -25,9 +51,16 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className="dark" suppressHydrationWarning>
-      <body className={`${inter.variable} ${jetbrainsMono.variable} antialiased`}>
-        {children}
+    <html
+      lang="en"
+      suppressHydrationWarning
+      className={`${newsreader.variable} ${plusJakarta.variable} ${ibmPlexMono.variable}`}
+    >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+      </head>
+      <body className="bg-[var(--bg-canvas)] text-[var(--text-primary)] font-sans antialiased selection:bg-[var(--accent-spruce-tint)] selection:text-[var(--accent-spruce)]">
+        <ThemeProvider>{children}</ThemeProvider>
       </body>
     </html>
   );
