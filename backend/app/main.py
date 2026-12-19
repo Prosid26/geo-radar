@@ -1,3 +1,5 @@
+import asyncio
+import os
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
@@ -5,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.api import api_router
+from app.api.routes.geo_radar import warm_geo_cache_sync
 from app.core.config import settings
 from app.core.exceptions import (
     AppException,
@@ -31,8 +34,15 @@ async def lifespan(app: FastAPI):
             "reddit_oauth_configured": settings.has_real_reddit_oauth,
         },
     )
-    yield
-    logger.info("Shutting down GEO Radar API")
+    warmup_task = None
+    if settings.is_postgres and not os.environ.get("PYTEST_CURRENT_TEST"):
+        warmup_task = asyncio.create_task(asyncio.to_thread(warm_geo_cache_sync))
+    try:
+        yield
+    finally:
+        if warmup_task is not None and not warmup_task.done():
+            warmup_task.cancel()
+        logger.info("Shutting down GEO Radar API")
 
 
 app = FastAPI(

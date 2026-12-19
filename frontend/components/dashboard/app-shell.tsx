@@ -4,7 +4,13 @@ import * as React from "react";
 import { Sidebar } from "@/components/layout/sidebar";
 import { Header } from "@/components/layout/header";
 import { cn } from "@/lib/utils";
-import { api, clearApiCache } from "@/lib/api";
+import {
+  api,
+  BackendStatus,
+  clearApiCache,
+  peekHeaderStatus,
+  prefetchAllTabs,
+} from "@/lib/api";
 
 interface AppShellProps {
   title: string;
@@ -23,10 +29,13 @@ export function AppShell({
 }: AppShellProps) {
   const [sidebarCollapsed, setSidebarCollapsed] = React.useState(false);
   const [mobileOpen, setMobileOpen] = React.useState(false);
-  const [backendStatus, setBackendStatus] = React.useState<
-    "connected" | "disconnected" | "checking"
-  >("checking");
-  const [lastRunAt, setLastRunAt] = React.useState<string | null>(null);
+  const initialHeader = peekHeaderStatus();
+  const [backendStatus, setBackendStatus] = React.useState<BackendStatus>(
+    initialHeader.backendStatus
+  );
+  const [lastRunAt, setLastRunAt] = React.useState<string | null>(
+    initialHeader.lastRunAt
+  );
 
   React.useEffect(() => {
     let active = true;
@@ -51,7 +60,8 @@ export function AppShell({
       }
     };
     poll();
-    const id = setInterval(poll, 45000);
+    prefetchAllTabs();
+    const id = setInterval(poll, 30000);
     return () => {
       active = false;
       clearInterval(id);

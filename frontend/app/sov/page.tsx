@@ -16,7 +16,7 @@ import {
 import { AppShell } from "@/components/dashboard/app-shell";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui/error-state";
-import { api, shortModelName, SovSummaryResponse } from "@/lib/api";
+import { api, peekApiCache, shortModelName, SovSummaryResponse } from "@/lib/api";
 
 const BRAND_COLORS: Record<string, string> = {
   Pilgrim: "#8B5CF6",
@@ -28,13 +28,14 @@ const BRAND_COLORS: Record<string, string> = {
 };
 
 export default function ShareOfVoicePage() {
-  const [sov, setSov] = React.useState<SovSummaryResponse | null>(null);
+  const cachedSov = peekApiCache<SovSummaryResponse>("/api/sov/summary");
+  const [sov, setSov] = React.useState<SovSummaryResponse | null>(cachedSov);
   const [selectedModel, setSelectedModel] = React.useState<string>("all");
-  const [loading, setLoading] = React.useState(true);
+  const [loading, setLoading] = React.useState(!cachedSov);
   const [error, setError] = React.useState<string | null>(null);
 
   const loadData = React.useCallback(async () => {
-    setLoading(true);
+    if (!peekApiCache("/api/sov/summary")) setLoading(true);
     setError(null);
     try {
       const data = await api.sovSummary();

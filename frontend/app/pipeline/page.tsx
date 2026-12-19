@@ -17,6 +17,7 @@ import {
   api,
   clearApiCache,
   formatDateTime,
+  peekApiCache,
   PipelineRunItem,
   PipelineStep,
   safeParseJson,
@@ -81,8 +82,9 @@ function extractRunMetrics(run: PipelineRunItem): ParsedRunMetrics {
 }
 
 export default function PipelineSchedulePage() {
-  const [runs, setRuns] = React.useState<PipelineRunItem[]>([]);
-  const [loading, setLoading] = React.useState(true);
+  const cachedRuns = peekApiCache<PipelineRunItem[]>("/api/pipeline-runs?limit=50");
+  const [runs, setRuns] = React.useState<PipelineRunItem[]>(cachedRuns ?? []);
+  const [loading, setLoading] = React.useState(!cachedRuns);
   const [error, setError] = React.useState<string | null>(null);
 
   const [secret, setSecret] = React.useState("");
@@ -93,7 +95,7 @@ export default function PipelineSchedulePage() {
   } | null>(null);
 
   const loadData = React.useCallback(async () => {
-    setLoading(true);
+    if (!peekApiCache("/api/pipeline-runs?limit=50")) setLoading(true);
     setError(null);
     try {
       const data = await api.pipelineRuns(50);

@@ -41,9 +41,9 @@ content_router = APIRouter()
 pipeline_router = APIRouter()
 
 # ---------------------------------------------------------------------------
-# Lightweight 60-second in-memory read-through TTL cache
+# Lightweight 300-second in-memory read-through TTL cache
 # ---------------------------------------------------------------------------
-_CACHE_TTL_SECONDS = 60.0
+_CACHE_TTL_SECONDS = 300.0
 _cache: Dict[str, Tuple[float, Any]] = {}
 _cache_lock = threading.Lock()
 
@@ -71,6 +71,42 @@ def clear_geo_cache() -> None:
     """Invalidate all cached read responses (called after pipeline mutations)."""
     with _cache_lock:
         _cache.clear()
+
+
+def warm_geo_cache_sync() -> None:
+    """Synchronously pre-populate heavy read caches in a background thread."""
+    import asyncio
+    from app.core.database import SessionLocal
+    from app.core.logging import get_logger
+
+    log = get_logger(__name__)
+    db = SessionLocal()
+    try:
+        t0 = time.monotonic()
+        # Run coroutine handlers inside an isolated event loop in this worker thread
+        async def _populate() -> None:
+            await get_overview(db=db)
+            await list_questions(skip=0, limit=100, db=db)
+            await list_questions(skip=0, limit=50, db=db)
+            await get_sov_summary(run_id=None, db=db)
+            await get_sov_citations(limit=300, model=None, db=db)
+            await get_sov_citations(limit=100, model=None, db=db)
+            await get_sov_answers(skip=0, limit=150, model=None, question_id=None, db=db)
+            await get_sov_answers(skip=0, limit=50, model=None, question_id=None, db=db)
+            await get_opportunities(limit=30, db=db)
+            await get_opportunities(limit=15, db=db)
+            await get_opportunities(limit=5, db=db)
+            await list_content_drafts(db=db)
+
+        asyncio.run(_populate())
+        log.info(
+            "GEO Radar read cache warmed",
+            extra={"elapsed_ms": int((time.monotonic() - t0) * 1000), "entries": len(_cache)},
+        )
+    except Exception as exc:
+        log.warning(f"Cache warmup skipped/failed: {exc}")
+    finally:
+        db.close()
 
 
 def _verify_pipeline_secret(x_pipeline_secret: Optional[str] = Header(default=None, alias="X-Pipeline-Secret")):

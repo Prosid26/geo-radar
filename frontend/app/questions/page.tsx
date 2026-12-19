@@ -16,6 +16,7 @@ import { ErrorState } from "@/components/ui/error-state";
 import {
   api,
   formatDateTime,
+  peekApiCache,
   QuestionClusterDetail,
   QuestionClusterItem,
 } from "@/lib/api";
@@ -23,8 +24,11 @@ import {
 type SortKey = "group_id" | "mentions" | "demand_score" | "latest_date";
 
 export default function BuyerQuestionsPage() {
-  const [clusters, setClusters] = React.useState<QuestionClusterItem[]>([]);
-  const [loading, setLoading] = React.useState(true);
+  const cachedClusters = peekApiCache<QuestionClusterItem[]>("/api/questions?limit=100");
+  const [clusters, setClusters] = React.useState<QuestionClusterItem[]>(
+    cachedClusters ?? []
+  );
+  const [loading, setLoading] = React.useState(!cachedClusters);
   const [error, setError] = React.useState<string | null>(null);
   const [query, setQuery] = React.useState("");
   const [sortKey, setSortKey] = React.useState<SortKey>("mentions");
@@ -36,7 +40,7 @@ export default function BuyerQuestionsPage() {
   const [detailError, setDetailError] = React.useState<string | null>(null);
 
   const loadData = React.useCallback(async () => {
-    setLoading(true);
+    if (!peekApiCache("/api/questions?limit=100")) setLoading(true);
     setError(null);
     try {
       const data = await api.questions(100);
@@ -54,8 +58,14 @@ export default function BuyerQuestionsPage() {
 
   const openDrawer = async (id: string) => {
     setSelectedId(id);
-    setDetail(null);
     setDetailError(null);
+    const cached = peekApiCache<QuestionClusterDetail>(`/api/questions/${id}`);
+    if (cached) {
+      setDetail(cached);
+      setDetailLoading(false);
+      return;
+    }
+    setDetail(null);
     setDetailLoading(true);
     try {
       const d = await api.questionDetail(id);

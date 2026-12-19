@@ -24,6 +24,7 @@ import { ErrorState } from "@/components/ui/error-state";
 import {
   api,
   classifyDomain,
+  peekApiCache,
   shortModelName,
   SovAnswerItem,
   SovCitationsResponse,
@@ -47,10 +48,12 @@ const BRAND_FILTER_LIST = [
 ];
 
 export default function CitationsPage() {
+  const cachedCit = peekApiCache<SovCitationsResponse>("/api/sov/citations?limit=300");
+  const cachedAns = peekApiCache<SovAnswerItem[]>("/api/sov/answers?limit=150");
   const [citationsData, setCitationsData] =
-    React.useState<SovCitationsResponse | null>(null);
-  const [answers, setAnswers] = React.useState<SovAnswerItem[]>([]);
-  const [loading, setLoading] = React.useState(true);
+    React.useState<SovCitationsResponse | null>(cachedCit);
+  const [answers, setAnswers] = React.useState<SovAnswerItem[]>(cachedAns ?? []);
+  const [loading, setLoading] = React.useState(!(cachedCit && cachedAns));
   const [error, setError] = React.useState<string | null>(null);
 
   const [questionFilter, setQuestionFilter] = React.useState("");
@@ -59,7 +62,11 @@ export default function CitationsPage() {
   const [expandedId, setExpandedId] = React.useState<string | null>(null);
 
   const loadData = React.useCallback(async () => {
-    setLoading(true);
+    const hasAll = Boolean(
+      peekApiCache("/api/sov/citations?limit=300") &&
+        peekApiCache("/api/sov/answers?limit=150")
+    );
+    if (!hasAll) setLoading(true);
     setError(null);
     try {
       const [cit, ans] = await Promise.all([

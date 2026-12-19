@@ -220,15 +220,20 @@ export interface PipelineRunItem {
 export type PipelineStep = "ingest" | "cluster" | "sov" | "content" | "run-all";
 
 // ---------------------------------------------------------------------------
-// Module-level 120s TTL GET cache + in-flight request deduplication
+// Module-level TTL GET cache (120s default, 30s for health/header) + dedupe
 // ---------------------------------------------------------------------------
 const GET_CACHE_TTL_MS = 120_000;
+const HEALTH_CACHE_TTL_MS = 30_000;
 const getCache = new Map<string, { data: unknown; expiresAt: number }>();
 const inFlightRequests = new Map<string, Promise<unknown>>();
+let hasPrefetched = false;
+
+export type BackendStatus = "connected" | "disconnected" | "checking";
 
 export function clearApiCache(): void {
   getCache.clear();
   inFlightRequests.clear();
+  hasPrefetched = false;
 }
 
 export function peekApiCache<T>(path: string): T | null {
@@ -241,13 +246,30 @@ export function peekApiCache<T>(path: string): T | null {
   return entry.data as T;
 }
 
+export function peekHeaderStatus(): {
+  backendStatus: BackendStatus;
+  lastRunAt: string | null;
+} {
+  const health = peekApiCache<HealthResponse>("/api/health");
+  const runs = peekApiCache<PipelineRunItem[]>("/api/pipeline-runs?limit=1");
+  return {
+    backendStatus: health
+      ? health.database === "connected"
+        ? "connected"
+        : "disconnected"
+      : "checking",
+    lastRunAt: runs && runs.length > 0 ? runs[0].started_at : null,
+  };
+}
+
 async function apiFetch<T>(
   path: string,
-  init?: RequestInit & { skipCache?: boolean }
+  init?: RequestInit & { skipCache?: boolean; ttlMs?: number }
 ): Promise<T> {
   const method = (init?.method || "GET").toUpperCase();
   const isGet = method === "GET";
   const skipCache = Boolean(init?.skipCache);
+  const ttlMs = init?.ttlMs ?? GET_CACHE_TTL_MS;
 
   if (isGet && !skipCache) {
     const cached = peekApiCache<T>(path);
@@ -282,7 +304,7 @@ async function apiFetch<T>(
     }
     const data = (await res.json()) as T;
     if (isGet && !skipCache) {
-      getCache.set(path, { data, expiresAt: Date.now() + GET_CACHE_TTL_MS });
+      getCache.set(path, { data, expiresAt: Date.now() + ttlMs });
     }
     return data;
   })();
@@ -300,7 +322,7 @@ async function apiFetch<T>(
 }
 
 export const api = {
-  health: () => apiFetch<HealthResponse>("/api/health", { skipCache: true }),
+  health: () => apiFetch<HealthResponse>("/api/health", { ttlMs: HEALTH_CACHE_TTL_MS }),
   overview: () => apiFetch<OverviewResponse>("/api/overview"),
   questions: (limit = 50) =>
     apiFetch<QuestionClusterItem[]>(`/api/questions?limit=${limit}`),
@@ -321,7 +343,10 @@ export const api = {
   contentDetail: (id: string) =>
     apiFetch<ContentDraftDetail>(`/api/content/${id}`),
   pipelineRuns: (limit = 50) =>
-    apiFetch<PipelineRunItem[]>(`/api/pipeline-runs?limit=${limit}`),
+    apiFetch<PipelineRunItem[]>(
+      `/api/pipeline-runs?limit=${limit}`,
+      limit === 1 ? { ttlMs: HEALTH_CACHE_TTL_MS } : undefined
+    ),
   triggerPipeline: async (step: PipelineStep, secret?: string) => {
     try {
       return await apiFetch<{
@@ -338,6 +363,30 @@ export const api = {
     }
   },
 };
+
+export function prefetchAllTabs(): void {
+  if (typeof window === "undefined" || hasPrefetched) return;
+  hasPrefetched = true;
+
+  // Fire-and-forget warm-up for all 6 tabs so first clicks are instant
+  void Promise.allSettled([
+    api.overview(),
+    api.questions(100),
+    api.sovSummary(),
+    api.sovCitations(300),
+    api.sovAnswers({ limit: 150 }),
+    api.opportunities(5),
+    api.opportunities(15),
+    api.pipelineRuns(5),
+    api.pipelineRuns(50),
+    api.contentList().then((drafts) => {
+      if (drafts.length > 0) {
+        return api.contentDetail(drafts[0].id);
+      }
+      return undefined;
+    }),
+  ]);
+}
 
 export function shortModelName(model: string): string {
   if (model.includes("gemini")) return "Gemini 3.5 Flash Lite";

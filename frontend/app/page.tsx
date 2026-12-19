@@ -33,21 +33,34 @@ import {
   formatDateTime,
   OpportunityItem,
   OverviewResponse,
+  peekApiCache,
   PipelineRunItem,
   shortModelName,
   SovSummaryResponse,
 } from "@/lib/api";
 
 export default function OverviewPage() {
-  const [overview, setOverview] = React.useState<OverviewResponse | null>(null);
-  const [sov, setSov] = React.useState<SovSummaryResponse | null>(null);
-  const [opps, setOpps] = React.useState<OpportunityItem[]>([]);
-  const [runs, setRuns] = React.useState<PipelineRunItem[]>([]);
-  const [loading, setLoading] = React.useState(true);
+  const cachedOv = peekApiCache<OverviewResponse>("/api/overview");
+  const cachedSov = peekApiCache<SovSummaryResponse>("/api/sov/summary");
+  const cachedOpps = peekApiCache<OpportunityItem[]>("/api/opportunities?limit=5");
+  const cachedRuns = peekApiCache<PipelineRunItem[]>("/api/pipeline-runs?limit=5");
+  const allCached = Boolean(cachedOv && cachedSov && cachedOpps && cachedRuns);
+
+  const [overview, setOverview] = React.useState<OverviewResponse | null>(cachedOv);
+  const [sov, setSov] = React.useState<SovSummaryResponse | null>(cachedSov);
+  const [opps, setOpps] = React.useState<OpportunityItem[]>(cachedOpps ?? []);
+  const [runs, setRuns] = React.useState<PipelineRunItem[]>(cachedRuns ?? []);
+  const [loading, setLoading] = React.useState(!allCached);
   const [error, setError] = React.useState<string | null>(null);
 
   const loadData = React.useCallback(async () => {
-    setLoading(true);
+    const hasAll = Boolean(
+      peekApiCache("/api/overview") &&
+        peekApiCache("/api/sov/summary") &&
+        peekApiCache("/api/opportunities?limit=5") &&
+        peekApiCache("/api/pipeline-runs?limit=5")
+    );
+    if (!hasAll) setLoading(true);
     setError(null);
     try {
       const [ov, sv, op, rn] = await Promise.all([

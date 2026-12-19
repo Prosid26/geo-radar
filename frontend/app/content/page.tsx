@@ -30,6 +30,7 @@ import {
   ContentDraftDetail,
   ContentDraftItem,
   OpportunityItem,
+  peekApiCache,
 } from "@/lib/api";
 
 const DRAFT_LABELS: Record<string, string> = {
@@ -39,19 +40,32 @@ const DRAFT_LABELS: Record<string, string> = {
 };
 
 export default function ContentCompliancePage() {
-  const [opps, setOpps] = React.useState<OpportunityItem[]>([]);
-  const [drafts, setDrafts] = React.useState<ContentDraftItem[]>([]);
-  const [selectedId, setSelectedId] = React.useState<string | null>(null);
+  const cachedOpps = peekApiCache<OpportunityItem[]>("/api/opportunities?limit=15");
+  const cachedDrafts = peekApiCache<ContentDraftItem[]>("/api/content");
+  const firstDraftId = cachedDrafts && cachedDrafts.length > 0 ? cachedDrafts[0].id : null;
+  const cachedFirstDetail = firstDraftId
+    ? peekApiCache<ContentDraftDetail>(`/api/content/${firstDraftId}`)
+    : null;
+
+  const [opps, setOpps] = React.useState<OpportunityItem[]>(cachedOpps ?? []);
+  const [drafts, setDrafts] = React.useState<ContentDraftItem[]>(cachedDrafts ?? []);
+  const [selectedId, setSelectedId] = React.useState<string | null>(firstDraftId);
   const [selectedDetail, setSelectedDetail] =
-    React.useState<ContentDraftDetail | null>(null);
+    React.useState<ContentDraftDetail | null>(cachedFirstDetail);
   const [detailLoading, setDetailLoading] = React.useState(false);
   const [copied, setCopied] = React.useState(false);
 
-  const [loading, setLoading] = React.useState(true);
+  const [loading, setLoading] = React.useState(!(cachedOpps && cachedDrafts));
   const [error, setError] = React.useState<string | null>(null);
 
   const selectDraft = React.useCallback(async (id: string) => {
     setSelectedId(id);
+    const cached = peekApiCache<ContentDraftDetail>(`/api/content/${id}`);
+    if (cached) {
+      setSelectedDetail(cached);
+      setDetailLoading(false);
+      return;
+    }
     setDetailLoading(true);
     try {
       const d = await api.contentDetail(id);
@@ -64,7 +78,10 @@ export default function ContentCompliancePage() {
   }, []);
 
   const loadData = React.useCallback(async () => {
-    setLoading(true);
+    const hasAll = Boolean(
+      peekApiCache("/api/opportunities?limit=15") && peekApiCache("/api/content")
+    );
+    if (!hasAll) setLoading(true);
     setError(null);
     try {
       const [op, dr] = await Promise.all([
