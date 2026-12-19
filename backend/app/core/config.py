@@ -99,6 +99,12 @@ class Settings(BaseSettings):
         return self.sync_database_url.startswith("postgresql")
 
     @property
+    def cors_origins(self) -> list[str]:
+        """Parse comma-separated FRONTEND_ORIGIN values into a clean origin list."""
+        origins = [o.strip().rstrip("/") for o in (self.frontend_origin or "").split(",") if o.strip()]
+        return origins or ["http://localhost:3000"]
+
+    @property
     def has_real_gemini_key(self) -> bool:
         return _is_real_secret(self.gemini_api_key)
 

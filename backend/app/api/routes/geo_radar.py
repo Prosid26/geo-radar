@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import json
 import re
+import threading
+import time
 from collections import Counter, defaultdict
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
@@ -37,6 +39,38 @@ sov_router = APIRouter()
 opportunities_router = APIRouter()
 content_router = APIRouter()
 pipeline_router = APIRouter()
+
+# ---------------------------------------------------------------------------
+# Lightweight 60-second in-memory read-through TTL cache
+# ---------------------------------------------------------------------------
+_CACHE_TTL_SECONDS = 60.0
+_cache: Dict[str, Tuple[float, Any]] = {}
+_cache_lock = threading.Lock()
+
+
+def _cache_get(key: str) -> Optional[Any]:
+    now = time.monotonic()
+    with _cache_lock:
+        entry = _cache.get(key)
+        if entry is None:
+            return None
+        expires_at, value = entry
+        if now >= expires_at:
+            _cache.pop(key, None)
+            return None
+        return value
+
+
+def _cache_set(key: str, value: Any, ttl_seconds: float = _CACHE_TTL_SECONDS) -> Any:
+    with _cache_lock:
+        _cache[key] = (time.monotonic() + ttl_seconds, value)
+    return value
+
+
+def clear_geo_cache() -> None:
+    """Invalidate all cached read responses (called after pipeline mutations)."""
+    with _cache_lock:
+        _cache.clear()
 
 
 def _verify_pipeline_secret(x_pipeline_secret: Optional[str] = Header(default=None, alias="X-Pipeline-Secret")):
@@ -70,6 +104,11 @@ def _extract_rank(snippet: Optional[str]) -> Optional[int]:
 # ---------------------------------------------------------------------------
 @overview_router.get("/overview")
 async def get_overview(db: Session = Depends(get_db)):
+    cache_key = "overview"
+    cached = _cache_get(cache_key)
+    if cached is not None:
+        return cached
+
     total_posts = db.query(func.count(SourcePost.id)).scalar() or 0
     total_clusters = db.query(func.count(QuestionCluster.id)).scalar() or 0
     total_questions = db.query(func.count(BenchmarkQuestion.id)).scalar() or 0
@@ -122,31 +161,34 @@ async def get_overview(db: Session = Depends(get_db)):
         .all()
     )
 
-    return {
-        "counts": {
-            "source_posts": total_posts,
-            "question_clusters": total_clusters,
-            "benchmark_questions": total_questions,
-            "model_answers": total_answers,
-            "citations": total_citations,
-            "content_drafts": total_drafts,
-            "compliance_passed_drafts": passed_drafts,
-            "pipeline_runs": total_runs,
+    return _cache_set(
+        cache_key,
+        {
+            "counts": {
+                "source_posts": total_posts,
+                "question_clusters": total_clusters,
+                "benchmark_questions": total_questions,
+                "model_answers": total_answers,
+                "citations": total_citations,
+                "content_drafts": total_drafts,
+                "compliance_passed_drafts": passed_drafts,
+                "pipeline_runs": total_runs,
+            },
+            "pilgrim_sov_pct": pilgrim_sov_pct,
+            "brand_sov": brand_sov,
+            "subreddits": {sub or "unknown": cnt for sub, cnt in sub_counts},
+            "last_run": (
+                {
+                    "id": str(last_run.id),
+                    "status": last_run.status.value if hasattr(last_run.status, "value") else str(last_run.status),
+                    "started_at": last_run.started_at.isoformat() if last_run.started_at else None,
+                    "completed_at": last_run.completed_at.isoformat() if last_run.completed_at else None,
+                }
+                if last_run
+                else None
+            ),
         },
-        "pilgrim_sov_pct": pilgrim_sov_pct,
-        "brand_sov": brand_sov,
-        "subreddits": {sub or "unknown": cnt for sub, cnt in sub_counts},
-        "last_run": (
-            {
-                "id": str(last_run.id),
-                "status": last_run.status.value if hasattr(last_run.status, "value") else str(last_run.status),
-                "started_at": last_run.started_at.isoformat() if last_run.started_at else None,
-                "completed_at": last_run.completed_at.isoformat() if last_run.completed_at else None,
-            }
-            if last_run
-            else None
-        ),
-    }
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -159,6 +201,11 @@ async def list_questions(
     limit: int = Query(50, ge=1, le=100),
     db: Session = Depends(get_db),
 ):
+    cache_key = f"questions:{skip}:{limit}"
+    cached = _cache_get(cache_key)
+    if cached is not None:
+        return cached
+
     clusters = (
         db.query(QuestionCluster)
         .order_by(desc(QuestionCluster.frequency), desc(QuestionCluster.recency_score))
@@ -184,7 +231,7 @@ async def list_questions(
                 "created_at": c.created_at.isoformat() if c.created_at else None,
             }
         )
-    return items
+    return _cache_set(cache_key, items)
 
 
 @questions_router.get("/{cluster_id}")
@@ -200,18 +247,25 @@ async def get_question_detail(cluster_id: UUID, db: Session = Depends(get_db)):
         .order_by(desc(SourcePost.posted_at))
         .all()
     )
-    members = [
-        {
-            "source_post_id": str(p.id),
-            "question_text": cm.question_text,
-            "similarity_score": cm.similarity_score,
-            "title": p.title,
-            "subreddit": p.subreddit,
-            "url": p.url,
-            "posted_at": p.posted_at.isoformat() if p.posted_at else None,
-        }
-        for cm, p in members_rows
-    ]
+    members = []
+    for cm, p in members_rows:
+        p_meta = _safe_json(p.meta_data)
+        raw_body = (p.content or "").strip()
+        snippet = (raw_body[:240] + "…") if len(raw_body) > 240 else raw_body
+        members.append(
+            {
+                "source_post_id": str(p.id),
+                "question_text": cm.question_text,
+                "similarity_score": cm.similarity_score,
+                "title": p.title,
+                "subreddit": p.subreddit,
+                "url": p.url,
+                "posted_at": p.posted_at.isoformat() if p.posted_at else None,
+                "score": p_meta.get("score"),
+                "num_comments": p_meta.get("num_comments"),
+                "snippet": snippet,
+            }
+        )
     return {
         "id": str(c.id),
         "group_id": meta.get("group_id"),
@@ -235,6 +289,11 @@ async def get_sov_summary(
     run_id: Optional[UUID] = Query(None),
     db: Session = Depends(get_db),
 ):
+    cache_key = f"sov_summary:{run_id or 'all'}"
+    cached = _cache_get(cache_key)
+    if cached is not None:
+        return cached
+
     brands = db.query(Brand).order_by(Brand.is_target.desc(), Brand.name.asc()).all()
     ans_q = db.query(ModelAnswer)
     if run_id:
@@ -315,12 +374,15 @@ async def get_sov_summary(
                     }
                 )
 
-    return {
-        "total_answers": len(answers),
-        "models": models_seen,
-        "by_model": by_model,
-        "history": history,
-    }
+    return _cache_set(
+        cache_key,
+        {
+            "total_answers": len(answers),
+            "models": models_seen,
+            "by_model": by_model,
+            "history": history,
+        },
+    )
 
 
 @sov_router.get("/citations")
@@ -329,6 +391,11 @@ async def get_sov_citations(
     model: Optional[str] = Query(None),
     db: Session = Depends(get_db),
 ):
+    cache_key = f"sov_citations:{limit}:{model or 'all'}"
+    cached = _cache_get(cache_key)
+    if cached is not None:
+        return cached
+
     q = (
         db.query(Citation, ModelAnswer, BenchmarkQuestion)
         .join(ModelAnswer, Citation.answer_id == ModelAnswer.id)
@@ -353,11 +420,14 @@ async def get_sov_citations(
         }
         for c, a, bq in rows
     ]
-    return {
-        "total": len(items),
-        "top_domains": [{"domain": d, "count": cnt} for d, cnt in domain_counts.most_common(25)],
-        "citations": items,
-    }
+    return _cache_set(
+        cache_key,
+        {
+            "total": len(items),
+            "top_domains": [{"domain": d, "count": cnt} for d, cnt in domain_counts.most_common(25)],
+            "citations": items,
+        },
+    )
 
 
 @sov_router.get("/answers")
@@ -368,6 +438,11 @@ async def get_sov_answers(
     question_id: Optional[UUID] = Query(None),
     db: Session = Depends(get_db),
 ):
+    cache_key = f"sov_answers:{skip}:{limit}:{model or 'all'}:{question_id or 'all'}"
+    cached = _cache_get(cache_key)
+    if cached is not None:
+        return cached
+
     brands_by_id = {b.id: b.name for b in db.query(Brand).all()}
     q = db.query(ModelAnswer, BenchmarkQuestion).join(
         BenchmarkQuestion, ModelAnswer.benchmark_question_id == BenchmarkQuestion.id
@@ -410,7 +485,7 @@ async def get_sov_answers(
                 "created_at": ans.created_at.isoformat() if ans.created_at else None,
             }
         )
-    return results
+    return _cache_set(cache_key, results)
 
 
 # ---------------------------------------------------------------------------
@@ -422,8 +497,13 @@ async def get_opportunities(
     limit: int = Query(30, ge=1, le=100),
     db: Session = Depends(get_db),
 ):
+    cache_key = f"opportunities:{limit}"
+    cached = _cache_get(cache_key)
+    if cached is not None:
+        return cached
+
     opps = score_opportunities(db)
-    return opps[:limit]
+    return _cache_set(cache_key, opps[:limit])
 
 
 # ---------------------------------------------------------------------------
@@ -432,6 +512,11 @@ async def get_opportunities(
 @content_router.get("")
 @content_router.get("/", include_in_schema=False)
 async def list_content_drafts(db: Session = Depends(get_db)):
+    cache_key = "content_list"
+    cached = _cache_get(cache_key)
+    if cached is not None:
+        return cached
+
     drafts = db.query(ContentDraft).order_by(desc(ContentDraft.created_at)).all()
     items = []
     for d in drafts:
@@ -466,7 +551,7 @@ async def list_content_drafts(db: Session = Depends(get_db)):
                 "updated_at": d.updated_at.isoformat() if d.updated_at else None,
             }
         )
-    return items
+    return _cache_set(cache_key, items)
 
 
 @content_router.get("/{draft_id}")
@@ -512,6 +597,7 @@ async def get_content_draft(draft_id: UUID, db: Session = Depends(get_db)):
 # ---------------------------------------------------------------------------
 @pipeline_router.post("/ingest", dependencies=[Depends(_verify_pipeline_secret)])
 async def trigger_ingest(db: Session = Depends(get_db)):
+    clear_geo_cache()
     run = PipelineRun(status=PipelineStatus.RUNNING, meta_data=json.dumps({"step": "ingest"}))
     db.add(run)
     db.commit()
@@ -522,6 +608,7 @@ async def trigger_ingest(db: Session = Depends(get_db)):
         run.completed_at = datetime.now(timezone.utc)
         run.meta_data = json.dumps({"step": "ingest", "result": res})
         db.commit()
+        clear_geo_cache()
         return {"run_id": str(run.id), "status": "completed", "result": res}
     except Exception as exc:
         run.status = PipelineStatus.FAILED
@@ -533,6 +620,7 @@ async def trigger_ingest(db: Session = Depends(get_db)):
 
 @pipeline_router.post("/cluster", dependencies=[Depends(_verify_pipeline_secret)])
 async def trigger_cluster(db: Session = Depends(get_db)):
+    clear_geo_cache()
     run = PipelineRun(status=PipelineStatus.RUNNING, meta_data=json.dumps({"step": "cluster"}))
     db.add(run)
     db.commit()
@@ -543,6 +631,7 @@ async def trigger_cluster(db: Session = Depends(get_db)):
         run.completed_at = datetime.now(timezone.utc)
         run.meta_data = json.dumps({"step": "cluster", "result": res})
         db.commit()
+        clear_geo_cache()
         return {"run_id": str(run.id), "status": "completed", "result": res}
     except Exception as exc:
         run.status = PipelineStatus.FAILED
@@ -554,6 +643,7 @@ async def trigger_cluster(db: Session = Depends(get_db)):
 
 @pipeline_router.post("/sov", dependencies=[Depends(_verify_pipeline_secret)])
 async def trigger_sov(db: Session = Depends(get_db)):
+    clear_geo_cache()
     run = PipelineRun(status=PipelineStatus.RUNNING, meta_data=json.dumps({"step": "sov"}))
     db.add(run)
     db.commit()
@@ -564,6 +654,7 @@ async def trigger_sov(db: Session = Depends(get_db)):
         run.completed_at = datetime.now(timezone.utc)
         run.meta_data = json.dumps({"step": "sov", "result": res})
         db.commit()
+        clear_geo_cache()
         return {"run_id": str(run.id), "status": run.status.value, "result": res}
     except Exception as exc:
         run.status = PipelineStatus.FAILED
@@ -575,6 +666,7 @@ async def trigger_sov(db: Session = Depends(get_db)):
 
 @pipeline_router.post("/content", dependencies=[Depends(_verify_pipeline_secret)])
 async def trigger_content(db: Session = Depends(get_db)):
+    clear_geo_cache()
     run = PipelineRun(status=PipelineStatus.RUNNING, meta_data=json.dumps({"step": "content"}))
     db.add(run)
     db.commit()
@@ -585,6 +677,7 @@ async def trigger_content(db: Session = Depends(get_db)):
         run.completed_at = datetime.now(timezone.utc)
         run.meta_data = json.dumps({"step": "content", "result": res})
         db.commit()
+        clear_geo_cache()
         return {"run_id": str(run.id), "status": "completed", "result": res}
     except Exception as exc:
         run.status = PipelineStatus.FAILED
@@ -596,6 +689,7 @@ async def trigger_content(db: Session = Depends(get_db)):
 
 @pipeline_router.post("/run-all", dependencies=[Depends(_verify_pipeline_secret)])
 async def trigger_run_all(db: Session = Depends(get_db)):
+    clear_geo_cache()
     run = PipelineRun(status=PipelineStatus.RUNNING, meta_data=json.dumps({"step": "all"}))
     db.add(run)
     db.commit()
@@ -610,6 +704,7 @@ async def trigger_run_all(db: Session = Depends(get_db)):
         run.completed_at = datetime.now(timezone.utc)
         run.meta_data = json.dumps({"step": "all", "summary": summary}, ensure_ascii=False)
         db.commit()
+        clear_geo_cache()
         return {"run_id": str(run.id), "status": "completed", "summary": summary}
     except Exception as exc:
         run.status = PipelineStatus.FAILED

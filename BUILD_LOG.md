@@ -189,3 +189,30 @@
 - Added `backend/scripts/run_pipeline.py`, `.github/workflows/weekly-pipeline.yml`, and `render.yaml`.
 - Initialized `git` repository (`main`, `.gitignore` excludes `.env`, `.venv/`, `node_modules/`, `*.db`).
 - Final verification: `pytest`: **21 passed**; all `GET /api/*` endpoints returned **200 OK** against live Supabase PostgreSQL.
+
+---
+
+## 2026-12-19 — Executive UI/UX Dashboard Built & Verified (`frontend/`)
+
+### Design System & Architecture
+- Deep charcoal dark theme (`#09090B` canvas, `#111114` cards, `#27272A` 1px borders, `#7C3AED` violet primary, emerald/amber/rose semantic badges, Inter + JetBrains Mono).
+- Consolidated sidebar navigation to **6 live views** (`frontend/components/layout/sidebar.tsx`): Overview (`/`), Buyer Questions (`/questions`), Share of Voice (`/sov`), Citations & Answers (`/citations`), Content & Compliance (`/content`), Pipeline & Schedule (`/pipeline`).
+- Centralized typed API client at `frontend/lib/api.ts` (matching the existing repo `@/*` root alias — no unused `src/` wrapper) using `process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"`.
+- Shared `AppShell` (`frontend/components/dashboard/app-shell.tsx`), responsive header, `KpiCard`, `Skeleton`, and `ErrorState` components with retry support.
+- Installed `react-markdown` and `remark-gfm` (`recharts` and `lucide-react` were already installed).
+- Backwards-compatible backend enrichments: `GET /api/pipeline-runs` now returns `PipelineRunDetail` (includes `metadata` for audit counts) and `GET /api/questions/{id}` members include `score`, `num_comments`, and `snippet`.
+
+### 6 Live Pages Implemented
+1. `/` (`frontend/app/page.tsx`): 5 live KPI cards, Recharts grouped horizontal bar chart (6 brands × 2 models, Pilgrim highlighted), Top 5 Opportunities table, Recent Pipeline Runs card.
+2. `/questions` (`frontend/app/questions/page.tsx`): Searchable & sortable 30-cluster table + slide-over drawer calling `/api/questions/{id}` with Reddit thread badges, upvotes, comments, dates, snippets, and direct URLs.
+3. `/sov` (`frontend/app/sov/page.tsx`): Model filter pills, Recharts grouped bar chart, run-over-run trend line chart, full 6-brand competitive scoreboard (mentions, SoV %, avg rank, sentiment split).
+4. `/citations` (`frontend/app/citations/page.tsx`): Top cited domains bar chart, authority category breakdown, filterable Answer Inspector (question/text search, model, brand) with expandable full response, ranked brand pills, and clickable cited URLs.
+5. `/content` (`frontend/app/content/page.tsx`): Opportunity Matrix scatter plot, 3 publish-ready Markdown drafts rendered via `react-markdown` + `remark-gfm`, Copy Markdown & Download `.md` buttons, clickable `discoverpilgrim.com` + Reddit source links, and 2-layer compliance badges (`Regex Layer: Passed`, `LLM Layer: Passed`, `0 Violations`).
+6. `/pipeline` (`frontend/app/pipeline/page.tsx`): Trigger controls (`Ingest`, `SoV`, `Content`, `Run All`) with optional `X-Pipeline-Secret` input, weekly GitHub Actions schedule card, and full run audit table highlighting `inserted: 0` idempotent re-runs.
+
+### Verification
+- `npm run build`: **Passed with 0 TypeScript / ESLint errors** (all 6 routes generated).
+- Loopback HTTP verification (`127.0.0.1:3000` & `127.0.0.1:8000`):
+  - All 6 Next.js routes returned **`200 OK`** (`next_error=False`).
+  - All 9 FastAPI endpoints returned **`200 OK`** with live Supabase data (`source_posts: 260`, `question_clusters: 30`, `model_answers: 56`, `citations: 34`, `content_drafts: 3/3 compliance passed`, `pilgrim_sov_pct: 44.64%`).
+- Visual Chrome inspection could not connect because remote debugging (`DevToolsActivePort`) was not enabled in Chrome; HTTP + production build checks passed cleanly.

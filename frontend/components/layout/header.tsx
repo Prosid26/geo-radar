@@ -2,78 +2,100 @@
 
 import * as React from "react";
 import { cn } from "@/lib/utils";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Separator } from "@/components/ui/separator";
-import { Wifi, WifiOff, Database, Server, RefreshCw, Clock } from "lucide-react";
+import { Menu, RefreshCw, Clock, Database } from "lucide-react";
+import { formatDateTime } from "@/lib/api";
 
 interface HeaderProps {
+  title: string;
+  subtitle?: string;
+  sidebarCollapsed: boolean;
   onMenuClick: () => void;
   backendStatus: "connected" | "disconnected" | "checking";
   lastRunAt: string | null;
-  isLoading: boolean;
+  onRefresh?: () => void;
+  isRefreshing?: boolean;
 }
 
-export function Header({ onMenuClick, backendStatus, lastRunAt, isLoading }: HeaderProps) {
-  const getStatusConfig = () => {
-    switch (backendStatus) {
-      case "connected":
-        return { icon: Wifi, label: "Connected", variant: "success" as const };
-      case "disconnected":
-        return { icon: WifiOff, label: "Disconnected", variant: "destructive" as const };
-      default:
-        return { icon: RefreshCw, label: "Checking...", variant: "warning" as const };
-    }
-  };
-
-  const { icon: StatusIcon, label, variant } = getStatusConfig();
-
+export function Header({
+  title,
+  subtitle,
+  sidebarCollapsed,
+  onMenuClick,
+  backendStatus,
+  lastRunAt,
+  onRefresh,
+  isRefreshing,
+}: HeaderProps) {
   return (
-    <header className="fixed top-0 right-0 z-30 h-16 border-b bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/60 transition-all duration-300">
-      <div className="flex h-full items-center justify-between px-4 lg:px-6 ml-16">
-        <div className="flex items-center gap-4">
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={onMenuClick}
-            className="lg:hidden"
-            aria-label="Toggle menu"
-          >
-            <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
-            </svg>
-          </Button>
-        </div>
-
-        <div className="flex items-center gap-4">
-          <div className="flex items-center gap-2">
-            <StatusIcon className={cn("h-4 w-4", variant === "success" && "text-green-400", variant === "destructive" && "text-red-400", variant === "warning" && "text-yellow-400")} aria-hidden="true" />
-            <Badge variant={variant}>{label}</Badge>
-          </div>
-
-          <Separator orientation="vertical" className="h-6" />
-
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Database className="h-4 w-4" aria-hidden="true" />
-            <span>API: {process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"}</span>
-          </div>
-
-          <Separator orientation="vertical" className="h-6" />
-
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Clock className="h-4 w-4" aria-hidden="true" />
-            <span>
-              Last run: {lastRunAt ? new Date(lastRunAt).toLocaleString() : "Never"}
-            </span>
-          </div>
-
-          {isLoading && (
-            <Button variant="ghost" size="sm" disabled className="ml-2">
-              <RefreshCw className="h-4 w-4 animate-spin mr-1" aria-hidden="true" />
-              Loading...
-            </Button>
+    <header
+      className={cn(
+        "fixed top-0 right-0 z-30 flex h-16 items-center justify-between border-b border-[#27272A] bg-[#09090B]/90 px-4 lg:px-6 backdrop-blur-md transition-all duration-200 left-0",
+        sidebarCollapsed ? "lg:left-[72px]" : "lg:left-64"
+      )}
+    >
+      <div className="flex items-center gap-3 min-w-0">
+        <button
+          onClick={onMenuClick}
+          className="lg:hidden flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#27272A] text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+          aria-label="Open menu"
+        >
+          <Menu className="h-4 w-4" />
+        </button>
+        <div className="min-w-0">
+          <h1 className="truncate text-sm lg:text-base font-semibold tracking-tight text-zinc-100">
+            {title}
+          </h1>
+          {subtitle && (
+            <p className="hidden sm:block truncate text-[11px] text-zinc-500">
+              {subtitle}
+            </p>
           )}
         </div>
+      </div>
+
+      <div className="flex items-center gap-2.5 shrink-0">
+        <div className="hidden xl:flex items-center gap-1.5 rounded-full border border-[#27272A] bg-[#111114] px-2.5 py-1 text-[11px] text-zinc-400">
+          <Clock className="h-3 w-3 text-zinc-500" />
+          <span>Last run:</span>
+          <span className="font-mono text-zinc-300">
+            {lastRunAt ? formatDateTime(lastRunAt) : "—"}
+          </span>
+        </div>
+
+        <div
+          className={cn(
+            "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium",
+            backendStatus === "connected" &&
+              "border-emerald-500/30 bg-emerald-500/10 text-emerald-300",
+            backendStatus === "disconnected" &&
+              "border-rose-500/30 bg-rose-500/10 text-rose-300",
+            backendStatus === "checking" &&
+              "border-amber-500/30 bg-amber-500/10 text-amber-300"
+          )}
+        >
+          <Database className="h-3 w-3" />
+          <span>
+            {backendStatus === "connected"
+              ? "Live Postgres"
+              : backendStatus === "disconnected"
+              ? "API Offline"
+              : "Connecting"}
+          </span>
+        </div>
+
+        {onRefresh && (
+          <button
+            onClick={onRefresh}
+            disabled={isRefreshing}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#27272A] bg-[#111114] px-2.5 py-1.5 text-xs font-medium text-zinc-300 hover:bg-zinc-800 hover:text-zinc-100 disabled:opacity-50 transition-colors"
+            title="Refresh live data"
+          >
+            <RefreshCw
+              className={cn("h-3.5 w-3.5", isRefreshing && "animate-spin")}
+            />
+            <span className="hidden sm:inline">Refresh</span>
+          </button>
+        )}
       </div>
     </header>
   );

@@ -73,3 +73,30 @@ def test_compliance_regex_blocklist():
     res_good = run_regex_lint(good)
     assert res_good.passed is True
 
+
+def test_cors_origins_parses_comma_separated_values():
+    from app.core.config import Settings
+
+    s = Settings(
+        DATABASE_URL="sqlite:///./test.db",
+        FRONTEND_ORIGIN="http://localhost:3000, http://localhost:3001/ , https://my-app.vercel.app/",
+    )
+    assert s.cors_origins == [
+        "http://localhost:3000",
+        "http://localhost:3001",
+        "https://my-app.vercel.app",
+    ]
+
+
+def test_geo_cache_set_get_and_clear():
+    from app.api.routes.geo_radar import _cache_get, _cache_set, clear_geo_cache
+
+    clear_geo_cache()
+    assert _cache_get("k1") is None
+    _cache_set("k1", {"ok": True}, ttl_seconds=60.0)
+    assert _cache_get("k1") == {"ok": True}
+    _cache_set("k_exp", {"old": True}, ttl_seconds=0.0)
+    assert _cache_get("k_exp") is None
+    clear_geo_cache()
+    assert _cache_get("k1") is None
+

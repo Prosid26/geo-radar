@@ -23,8 +23,8 @@ async def create_pipeline_run(run_data: PipelineRunCreate, db: Session = Depends
     return run
 
 
-@router.get("", response_model=List[PipelineRunResponse])
-@router.get("/", response_model=List[PipelineRunResponse], include_in_schema=False)
+@router.get("", response_model=List[PipelineRunDetail])
+@router.get("/", response_model=List[PipelineRunDetail], include_in_schema=False)
 async def list_pipeline_runs(
     skip: int = Query(0, ge=0),
     limit: int = Query(20, ge=1, le=100),

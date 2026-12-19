@@ -1,0 +1,98 @@
+"use client";
+
+import * as React from "react";
+import { Sidebar } from "@/components/layout/sidebar";
+import { Header } from "@/components/layout/header";
+import { cn } from "@/lib/utils";
+import { api, clearApiCache } from "@/lib/api";
+
+interface AppShellProps {
+  title: string;
+  subtitle?: string;
+  onRefresh?: () => void;
+  isRefreshing?: boolean;
+  children: React.ReactNode;
+}
+
+export function AppShell({
+  title,
+  subtitle,
+  onRefresh,
+  isRefreshing,
+  children,
+}: AppShellProps) {
+  const [sidebarCollapsed, setSidebarCollapsed] = React.useState(false);
+  const [mobileOpen, setMobileOpen] = React.useState(false);
+  const [backendStatus, setBackendStatus] = React.useState<
+    "connected" | "disconnected" | "checking"
+  >("checking");
+  const [lastRunAt, setLastRunAt] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    let active = true;
+    const poll = async () => {
+      try {
+        const health = await api.health();
+        if (active) {
+          setBackendStatus(
+            health.database === "connected" ? "connected" : "disconnected"
+          );
+        }
+      } catch {
+        if (active) setBackendStatus("disconnected");
+      }
+      try {
+        const runs = await api.pipelineRuns(1);
+        if (active && runs.length > 0) {
+          setLastRunAt(runs[0].started_at);
+        }
+      } catch {
+        // leave previous lastRunAt
+      }
+    };
+    poll();
+    const id = setInterval(poll, 45000);
+    return () => {
+      active = false;
+      clearInterval(id);
+    };
+  }, []);
+
+  const handleRefresh = React.useCallback(() => {
+    clearApiCache();
+    onRefresh?.();
+  }, [onRefresh]);
+
+  return (
+    <div className="min-h-screen bg-[#09090B] text-zinc-100">
+      <Sidebar
+        collapsed={sidebarCollapsed}
+        onToggle={() => setSidebarCollapsed((c) => !c)}
+        mobileOpen={mobileOpen}
+        onCloseMobile={() => setMobileOpen(false)}
+      />
+
+      <Header
+        title={title}
+        subtitle={subtitle}
+        sidebarCollapsed={sidebarCollapsed}
+        onMenuClick={() => setMobileOpen(true)}
+        backendStatus={backendStatus}
+        lastRunAt={lastRunAt}
+        onRefresh={onRefresh ? handleRefresh : undefined}
+        isRefreshing={isRefreshing}
+      />
+
+      <main
+        className={cn(
+          "pt-16 min-h-screen transition-all duration-200",
+          sidebarCollapsed ? "lg:pl-[72px]" : "lg:pl-64"
+        )}
+      >
+        <div className="mx-auto max-w-[1440px] p-4 lg:p-6 space-y-6">
+          {children}
+        </div>
+      </main>
+    </div>
+  );
+}

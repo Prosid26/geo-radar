@@ -3,59 +3,189 @@
 @tailwind utilities;
 
 :root {
-  --background: 224 71% 4%;
-  --foreground: 213 31% 91%;
-  --card: 224 71% 6%;
-  --card-foreground: 213 31% 91%;
-  --muted: 224 71% 10%;
-  --muted-foreground: 215 20% 65%;
-  --border: 224 71% 15%;
-  --input: 224 71% 15%;
-  --ring: 263 70% 50%;
-  --radius: 0.5rem;
+  /* Deep Charcoal Executive Palette (#09090B canvas, #111114 surface, #27272A borders) */
+  --background: 240 10% 3.9%;
+  --foreground: 240 5% 96%;
+  --card: 240 9% 7.1%;
+  --card-foreground: 240 5% 96%;
+  --muted: 240 5% 13%;
+  --muted-foreground: 240 5% 65%;
+  --border: 240 4% 16%;
+  --input: 240 4% 16%;
+  --ring: 262 83% 58%;
+  --radius: 0.625rem;
 
-  --primary: 263 70% 50%;
-  --primary-foreground: 213 31% 91%;
-  --secondary: 224 71% 12%;
-  --secondary-foreground: 213 31% 91%;
-  --accent: 263 70% 50%;
-  --accent-foreground: 213 31% 91%;
-  --destructive: 0 84% 60%;
-  --destructive-foreground: 213 31% 91%;
+  /* Violet Primary (#7C3AED) */
+  --primary: 262 83% 58%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 240 5% 12%;
+  --secondary-foreground: 240 5% 96%;
+  --accent: 240 5% 15%;
+  --accent-foreground: 240 5% 96%;
+  --destructive: 350 89% 60%;
+  --destructive-foreground: 0 0% 100%;
 
-  --font-sans: "Inter", system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", monospace;
+  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
 .dark {
-  --background: 224 71% 4%;
-  --foreground: 213 31% 91%;
-  --card: 224 71% 6%;
-  --card-foreground: 213 31% 91%;
-  --muted: 224 71% 10%;
-  --muted-foreground: 215 20% 65%;
-  --border: 224 71% 15%;
-  --input: 224 71% 15%;
-  --ring: 263 70% 50%;
+  --background: 240 10% 3.9%;
+  --foreground: 240 5% 96%;
+  --card: 240 9% 7.1%;
+  --card-foreground: 240 5% 96%;
+  --muted: 240 5% 13%;
+  --muted-foreground: 240 5% 65%;
+  --border: 240 4% 16%;
+  --input: 240 4% 16%;
+  --ring: 262 83% 58%;
 }
 
 * {
   border-color: hsl(var(--border));
 }
 
+html,
 body {
-  background-color: hsl(var(--background));
-  color: hsl(var(--foreground));
+  background-color: #09090b;
+  color: #f4f4f5;
   font-family: var(--font-sans);
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
 }
 
-@layer utilities {
-  .scrollbar-hide {
-    -ms-overflow-style: none;
-    scrollbar-width: none;
-  }
-  .scrollbar-hide::-webkit-scrollbar {
-    display: none;
-  }
+/* Crisp dark scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #09090b;
+}
+::-webkit-scrollbar-thumb {
+  background: #27272a;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #3f3f46;
+}
+
+/* Markdown preview styling for Content & Compliance */
+.markdown-body {
+  color: #e4e4e7;
+  line-height: 1.7;
+  font-size: 0.925rem;
+}
+.markdown-body h1 {
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: #fafafa;
+  margin-bottom: 0.75rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid #27272a;
+}
+.markdown-body h2 {
+  font-size: 1.2rem;
+  font-weight: 600;
+  color: #fafafa;
+  margin-top: 1.5rem;
+  margin-bottom: 0.6rem;
+}
+.markdown-body h3 {
+  font-size: 1.02rem;
+  font-weight: 600;
+  color: #e4e4e7;
+  margin-top: 1.25rem;
+  margin-bottom: 0.5rem;
+}
+.markdown-body h4 {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: #c4b5fd;
+  margin-top: 1rem;
+  margin-bottom: 0.35rem;
+}
+.markdown-body p {
+  margin-bottom: 0.85rem;
+}
+.markdown-body ul,
+.markdown-body ol {
+  margin: 0.5rem 0 1rem 1.25rem;
+  list-style-position: outside;
+}
+.markdown-body ul {
+  list-style-type: disc;
+}
+.markdown-body ol {
+  list-style-type: decimal;
+}
+.markdown-body li {
+  margin-bottom: 0.35rem;
+}
+.markdown-body a {
+  color: #a78bfa;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  word-break: break-word;
+}
+.markdown-body a:hover {
+  color: #c4b5fd;
+}
+.markdown-body hr {
+  border-color: #27272a;
+  margin: 1.25rem 0;
+}
+.markdown-body blockquote {
+  border-left: 3px solid #7c3aed;
+  background: rgba(124, 58, 237, 0.08);
+  padding: 0.75rem 1rem;
+  margin: 1rem 0;
+  border-radius: 0 0.5rem 0.5rem 0;
+  color: #d4d4d8;
+}
+.markdown-body blockquote p:last-child {
+  margin-bottom: 0;
+}
+.markdown-body code {
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  background: #18181b;
+  border: 1px solid #27272a;
+  padding: 0.12rem 0.35rem;
+  border-radius: 0.25rem;
+}
+.markdown-body pre {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  background: #09090b;
+  border: 1px solid #27272a;
+  padding: 0.9rem 1rem;
+  border-radius: 0.5rem;
+  overflow-x: auto;
+  margin: 1rem 0;
+  line-height: 1.5;
+}
+.markdown-body pre code {
+  background: transparent;
+  border: none;
+  padding: 0;
+}
+.markdown-body table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1rem 0;
+  font-size: 0.85rem;
+  overflow-x: auto;
+  display: block;
+}
+.markdown-body th,
+.markdown-body td {
+  border: 1px solid #27272a;
+  padding: 0.55rem 0.75rem;
+  text-align: left;
+  vertical-align: top;
+}
+.markdown-body th {
+  background: #18181b;
+  color: #fafafa;
+  font-weight: 600;
 }
