@@ -227,7 +227,22 @@ const HEALTH_CACHE_TTL_MS = 30_000;
 const STALE_MAX_AGE_MS = 48 * 60 * 60 * 1000; // keep stale snapshots for 48h instant paint
 const STORAGE_PREFIX = "geo_radar_swr_v2:";
 const MAX_RETRY_ATTEMPTS = 3;
-const REQUEST_TIMEOUT_MS = 25_000;
+const FIRST_ATTEMPT_TIMEOUT_MS = 12_000;
+const RETRY_DELAYS_MS = [1500, 3000];
+let lastWakePingAt = 0;
+
+function fireBackgroundWakePing(): void {
+  if (typeof window === "undefined") return;
+  const now = Date.now();
+  if (now - lastWakePingAt < 8_000) return;
+  lastWakePingAt = now;
+  void fetch(`${API_BASE_URL}/api/health`, {
+    method: "GET",
+    cache: "no-store",
+  }).catch(() => {
+    // ignore wake ping errors
+  });
+}
 
 interface CacheEntry {
   data: unknown;
@@ -350,7 +365,10 @@ export function peekHeaderStatus(): {
   const runs = peekApiCache<PipelineRunItem[]>("/api/pipeline-runs?limit=1");
   return {
     backendStatus: health
-      ? health.database === "connected"
+      ? health.status === "ok" ||
+        health.status === "healthy" ||
+        health.database === "connected" ||
+        health.database === "ok"
         ? "connected"
         : "disconnected"
       : "checking",
@@ -386,7 +404,8 @@ async function fetchWithColdStartRetry(
   try {
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+      const timeoutMs = attempt === 1 ? FIRST_ATTEMPT_TIMEOUT_MS : 16_000;
+      const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
       try {
         const res = await fetch(url, {
           ...init,
@@ -404,8 +423,9 @@ async function fetchWithColdStartRetry(
             markedWaking = true;
             wakingInFlight++;
             notifyWaking();
+            fireBackgroundWakePing();
           }
-          await sleep(1200 * Math.pow(2, attempt - 1));
+          await sleep(RETRY_DELAYS_MS[attempt - 1] ?? 3000);
           continue;
         }
         return res;
@@ -417,8 +437,9 @@ async function fetchWithColdStartRetry(
             markedWaking = true;
             wakingInFlight++;
             notifyWaking();
+            fireBackgroundWakePing();
           }
-          await sleep(1200 * Math.pow(2, attempt - 1));
+          await sleep(RETRY_DELAYS_MS[attempt - 1] ?? 3000);
           continue;
         }
         throw err;

@@ -64,7 +64,12 @@ export function AppShell({
         const health = await api.health();
         if (active) {
           setBackendStatus(
-            health.database === "connected" ? "connected" : "disconnected"
+            health.status === "ok" ||
+              health.status === "healthy" ||
+              health.database === "connected" ||
+              health.database === "ok"
+              ? "connected"
+              : "disconnected"
           );
         }
       } catch {

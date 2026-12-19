@@ -28,10 +28,6 @@ from app.models.model_answer import ModelAnswer
 from app.models.pipeline_run import PipelineRun, PipelineStatus
 from app.models.question_cluster import QuestionCluster
 from app.models.source_post import SourcePost
-from app.services.clustering import cluster_and_export
-from app.services.content import generate_top_content_drafts, score_opportunities
-from app.services.ingestion.reddit import ingest_reddit_signals
-from app.services.sov import run_sov_benchmark
 
 overview_router = APIRouter()
 questions_router = APIRouter()
@@ -139,11 +135,12 @@ def _extract_rank(snippet: Optional[str]) -> Optional[int]:
 # GET /api/overview
 # ---------------------------------------------------------------------------
 @overview_router.get("/overview")
-async def get_overview(db: Session = Depends(get_db)):
+async def get_overview(fresh: Optional[int] = Query(None), db: Session = Depends(get_db)):
     cache_key = "overview"
-    cached = _cache_get(cache_key)
-    if cached is not None:
-        return cached
+    if fresh != 1:
+        cached = _cache_get(cache_key)
+        if cached is not None:
+            return cached
 
     total_posts = db.query(func.count(SourcePost.id)).scalar() or 0
     total_clusters = db.query(func.count(QuestionCluster.id)).scalar() or 0
@@ -235,12 +232,14 @@ async def get_overview(db: Session = Depends(get_db)):
 async def list_questions(
     skip: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=100),
+    fresh: Optional[int] = Query(None),
     db: Session = Depends(get_db),
 ):
     cache_key = f"questions:{skip}:{limit}"
-    cached = _cache_get(cache_key)
-    if cached is not None:
-        return cached
+    if fresh != 1:
+        cached = _cache_get(cache_key)
+        if cached is not None:
+            return cached
 
     clusters = (
         db.query(QuestionCluster)
@@ -323,12 +322,14 @@ async def get_question_detail(cluster_id: UUID, db: Session = Depends(get_db)):
 @sov_router.get("/summary")
 async def get_sov_summary(
     run_id: Optional[UUID] = Query(None),
+    fresh: Optional[int] = Query(None),
     db: Session = Depends(get_db),
 ):
     cache_key = f"sov_summary:{run_id or 'all'}"
-    cached = _cache_get(cache_key)
-    if cached is not None:
-        return cached
+    if fresh != 1:
+        cached = _cache_get(cache_key)
+        if cached is not None:
+            return cached
 
     brands = db.query(Brand).order_by(Brand.is_target.desc(), Brand.name.asc()).all()
     ans_q = db.query(ModelAnswer)
@@ -425,12 +426,14 @@ async def get_sov_summary(
 async def get_sov_citations(
     limit: int = Query(100, ge=1, le=500),
     model: Optional[str] = Query(None),
+    fresh: Optional[int] = Query(None),
     db: Session = Depends(get_db),
 ):
     cache_key = f"sov_citations:{limit}:{model or 'all'}"
-    cached = _cache_get(cache_key)
-    if cached is not None:
-        return cached
+    if fresh != 1:
+        cached = _cache_get(cache_key)
+        if cached is not None:
+            return cached
 
     q = (
         db.query(Citation, ModelAnswer, BenchmarkQuestion)
@@ -472,12 +475,14 @@ async def get_sov_answers(
     limit: int = Query(50, ge=1, le=200),
     model: Optional[str] = Query(None),
     question_id: Optional[UUID] = Query(None),
+    fresh: Optional[int] = Query(None),
     db: Session = Depends(get_db),
 ):
     cache_key = f"sov_answers:{skip}:{limit}:{model or 'all'}:{question_id or 'all'}"
-    cached = _cache_get(cache_key)
-    if cached is not None:
-        return cached
+    if fresh != 1:
+        cached = _cache_get(cache_key)
+        if cached is not None:
+            return cached
 
     brands_by_id = {b.id: b.name for b in db.query(Brand).all()}
     q = db.query(ModelAnswer, BenchmarkQuestion).join(
@@ -531,12 +536,16 @@ async def get_sov_answers(
 @opportunities_router.get("/", include_in_schema=False)
 async def get_opportunities(
     limit: int = Query(30, ge=1, le=100),
+    fresh: Optional[int] = Query(None),
     db: Session = Depends(get_db),
 ):
     cache_key = f"opportunities:{limit}"
-    cached = _cache_get(cache_key)
-    if cached is not None:
-        return cached
+    if fresh != 1:
+        cached = _cache_get(cache_key)
+        if cached is not None:
+            return cached
+
+    from app.services.content import score_opportunities
 
     opps = score_opportunities(db)
     return _cache_set(cache_key, opps[:limit])
@@ -547,11 +556,12 @@ async def get_opportunities(
 # ---------------------------------------------------------------------------
 @content_router.get("")
 @content_router.get("/", include_in_schema=False)
-async def list_content_drafts(db: Session = Depends(get_db)):
+async def list_content_drafts(fresh: Optional[int] = Query(None), db: Session = Depends(get_db)):
     cache_key = "content_list"
-    cached = _cache_get(cache_key)
-    if cached is not None:
-        return cached
+    if fresh != 1:
+        cached = _cache_get(cache_key)
+        if cached is not None:
+            return cached
 
     drafts = db.query(ContentDraft).order_by(desc(ContentDraft.created_at)).all()
     items = []
@@ -639,6 +649,8 @@ async def trigger_ingest(db: Session = Depends(get_db)):
     db.commit()
     db.refresh(run)
     try:
+        from app.services.ingestion.reddit import ingest_reddit_signals
+
         res = ingest_reddit_signals(db).to_dict()
         run.status = PipelineStatus.COMPLETED
         run.completed_at = datetime.now(timezone.utc)
@@ -662,6 +674,8 @@ async def trigger_cluster(db: Session = Depends(get_db)):
     db.commit()
     db.refresh(run)
     try:
+        from app.services.clustering import cluster_and_export
+
         res = cluster_and_export(db)
         run.status = PipelineStatus.COMPLETED
         run.completed_at = datetime.now(timezone.utc)
@@ -685,6 +699,8 @@ async def trigger_sov(db: Session = Depends(get_db)):
     db.commit()
     db.refresh(run)
     try:
+        from app.services.sov import run_sov_benchmark
+
         res = run_sov_benchmark(db, run_id=run.id, append_csv=True)
         run.status = PipelineStatus.COMPLETED if not res.get("errors") else PipelineStatus.PARTIAL
         run.completed_at = datetime.now(timezone.utc)
@@ -708,6 +724,8 @@ async def trigger_content(db: Session = Depends(get_db)):
     db.commit()
     db.refresh(run)
     try:
+        from app.services.content import generate_top_content_drafts
+
         res = generate_top_content_drafts(db)
         run.status = PipelineStatus.COMPLETED
         run.completed_at = datetime.now(timezone.utc)
@@ -732,6 +750,11 @@ async def trigger_run_all(db: Session = Depends(get_db)):
     db.refresh(run)
     summary: Dict[str, Any] = {}
     try:
+        from app.services.clustering import cluster_and_export
+        from app.services.content import generate_top_content_drafts
+        from app.services.ingestion.reddit import ingest_reddit_signals
+        from app.services.sov import run_sov_benchmark
+
         summary["ingest"] = ingest_reddit_signals(db).to_dict()
         summary["cluster"] = cluster_and_export(db)
         summary["sov"] = run_sov_benchmark(db, run_id=run.id, append_csv=True)

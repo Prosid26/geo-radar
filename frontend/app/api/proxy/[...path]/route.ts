@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 
+export const maxDuration = 60;
+export const dynamic = "force-dynamic";
+
 const UPSTREAM_BASE = (
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"
 ).replace(/\/$/, "");
@@ -17,17 +20,19 @@ export async function GET(
   const fresh = incomingUrl.searchParams.get("fresh") === "1";
 
   const forwardParams = new URLSearchParams(incomingUrl.searchParams);
-  forwardParams.delete("fresh");
+  if (!fresh) {
+    forwardParams.delete("fresh");
+  }
   const qs = forwardParams.toString();
   const targetUrl = `${UPSTREAM_BASE}/api/${segments.join("/")}${qs ? `?${qs}` : ""}`;
 
   const cacheHeader = fresh
     ? "no-store"
-    : "public, s-maxage=120, stale-while-revalidate=86400";
+    : "public, s-maxage=300, stale-while-revalidate=86400";
 
   try {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 25_000);
+    const timeoutId = setTimeout(() => controller.abort(), 20_000);
 
     const upstreamRes = await fetch(targetUrl, {
       method: "GET",
@@ -35,7 +40,6 @@ export async function GET(
         Accept: "application/json",
       },
       signal: controller.signal,
-      // Bypass Next.js internal Data Cache when fresh=1; otherwise let CDN header govern SWR
       cache: "no-store",
     });
     clearTimeout(timeoutId);
@@ -74,4 +78,3 @@ export async function GET(
     );
   }
 }
-
