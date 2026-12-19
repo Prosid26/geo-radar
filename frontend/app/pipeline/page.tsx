@@ -394,7 +394,68 @@ export default function PipelineSchedulePage() {
             ))}
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+            {/* Mobile (< sm): Clean Stacked Run History Cards */}
+            <div className="sm:hidden divide-y divide-[var(--border-hairline)] border-y border-[var(--border-hairline)]">
+              {runs.map((r) => {
+                const m = extractRunMetrics(r);
+                const ok = r.status === "completed";
+                const running = r.status === "running";
+                const durationSec =
+                  r.started_at && r.completed_at
+                    ? Math.max(
+                        1,
+                        Math.round(
+                          (new Date(r.completed_at).getTime() -
+                            new Date(r.started_at).getTime()) /
+                            1000
+                        )
+                      )
+                    : null;
+                return (
+                  <div key={`mob-${r.id}`} className="py-4 px-1 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[13.5px] font-semibold capitalize text-[var(--text-primary)]">
+                        {m.step} run
+                        <span className="ml-2 font-mono text-[10px] font-normal text-[var(--text-muted)]">
+                          {r.id.slice(0, 8)}
+                        </span>
+                      </span>
+                      <span
+                        className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 font-mono text-[10px] font-medium capitalize ${
+                          ok
+                            ? "border-[var(--accent-spruce-border)] bg-[var(--accent-spruce-tint)] text-[var(--accent-spruce)]"
+                            : running
+                            ? "border-[var(--accent-ochre-border)] bg-[var(--accent-ochre-tint)] text-[var(--accent-ochre)]"
+                            : "border-[var(--accent-terracotta-border)] bg-[var(--accent-terracotta-tint)] text-[var(--accent-terracotta)]"
+                        }`}
+                      >
+                        {r.status}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[10.5px] text-[var(--text-muted)] tabular-nums">
+                      <span>{formatDateTime(r.started_at)}</span>
+                      <span>{durationSec !== null ? `${durationSec}s` : "—"}</span>
+                    </div>
+                    {(m.fetched !== undefined || m.note) && (
+                      <p className="font-mono text-[10.5px] text-[var(--text-secondary)]">
+                        {m.fetched !== undefined
+                          ? `Fetched ${m.fetched} · Inserted ${m.inserted ?? 0} · Updated ${m.updated ?? 0}`
+                          : m.note}
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
+              {runs.length === 0 && (
+                <p className="py-8 text-center text-xs text-[var(--text-muted)]">
+                  No pipeline runs recorded yet.
+                </p>
+              )}
+            </div>
+
+            {/* Desktop (sm+): Audit Ledger Table */}
+            <div className="hidden sm:block overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="border-b border-[var(--border-hairline)] font-mono text-[10px] uppercase tracking-[0.08em] text-[var(--text-muted)]">
                 <tr>
@@ -499,6 +560,7 @@ export default function PipelineSchedulePage() {
               </tbody>
             </table>
           </div>
+          </>
         )}
       </section>
     </AppShell>

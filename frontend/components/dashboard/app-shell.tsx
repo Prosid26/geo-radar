@@ -99,7 +99,7 @@ export function AppShell({
   }, [onRefresh]);
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+    <div className="min-h-screen overflow-x-clip bg-[var(--bg-canvas)] text-[var(--text-primary)]">
       <Sidebar
         collapsed={sidebarCollapsed}
         onToggle={() => setSidebarCollapsed((c) => !c)}
@@ -128,11 +128,11 @@ export function AppShell({
 
       <main
         className={cn(
-          "pt-14 min-h-screen transition-all duration-200",
+          "pt-14 min-h-screen min-w-0 transition-all duration-200",
           sidebarCollapsed ? "lg:pl-[72px]" : "lg:pl-64"
         )}
       >
-        <div className="mx-auto max-w-[1440px] px-5 py-7 lg:px-9 lg:py-8 space-y-8">
+        <div className="mx-auto min-w-0 max-w-[1440px] px-4 py-5 sm:px-6 lg:px-8 lg:py-8 space-y-8">
           <div className="border-b border-[var(--border-hairline)] pb-5">
             <h1 className="font-display text-[30px] sm:text-[34px] font-medium leading-[1.1] tracking-[-0.025em] text-[var(--text-primary)]">
               {title}

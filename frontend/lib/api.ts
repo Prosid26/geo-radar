@@ -533,7 +533,19 @@ async function apiFetch<T>(
   return reqPromise;
 }
 
+export interface BootstrapResponse {
+  overview: OverviewResponse;
+  questions: QuestionClusterItem[];
+  sov_summary: SovSummaryResponse;
+  citations: SovCitationsResponse;
+  answers: SovAnswerItem[];
+  opportunities: OpportunityItem[];
+  content: ContentDraftItem[];
+  pipeline_runs: PipelineRunItem[];
+}
+
 export const api = {
+  bootstrap: () => apiFetch<BootstrapResponse>("/api/bootstrap"),
   health: () => apiFetch<HealthResponse>("/api/health", { ttlMs: HEALTH_CACHE_TTL_MS }),
   overview: () => apiFetch<OverviewResponse>("/api/overview"),
   questions: (limit = 50) =>
@@ -576,44 +588,62 @@ export const api = {
   },
 };
 
+function seedCacheEntry(path: string, data: unknown, ttlMs = GET_CACHE_TTL_MS): void {
+  const now = Date.now();
+  const entry: CacheEntry = { data, expiresAt: now + ttlMs, savedAt: now };
+  getCache.set(path, entry);
+  persistToStorage(path, entry);
+}
+
+let bootstrapPromise: Promise<void> | null = null;
+
 export function prefetchAllTabs(): void {
   if (typeof window === "undefined" || hasPrefetched) return;
   hasPrefetched = true;
 
-  const runSequential = async () => {
-    const tasks: Array<() => Promise<unknown>> = [
-      () => api.overview(),
-      () => api.sovSummary(),
-      () => api.questions(100),
-      () => api.opportunities(5),
-      () => api.sovCitations(300),
-      () => api.sovAnswers({ limit: 150 }),
-      () => api.opportunities(15),
-      () => api.pipelineRuns(5),
-      () => api.pipelineRuns(50),
-      () =>
-        api.contentList().then((drafts) => {
-          if (drafts.length > 0) return api.contentDetail(drafts[0].id);
-          return undefined;
-        }),
-    ];
-
-    // Run 2 at a time so background prefetches never starve active requests on single-worker Render
-    for (let i = 0; i < tasks.length; i += 2) {
-      await Promise.allSettled(tasks.slice(i, i + 2).map((fn) => fn()));
+  const hydrateFromBootstrap = async () => {
+    try {
+      const payload = await api.bootstrap();
+      seedCacheEntry("/api/overview", payload.overview);
+      seedCacheEntry("/api/questions?limit=100", payload.questions);
+      seedCacheEntry("/api/sov/summary", payload.sov_summary);
+      seedCacheEntry("/api/sov/citations?limit=300", payload.citations);
+      seedCacheEntry("/api/sov/answers?limit=150", payload.answers);
+      seedCacheEntry("/api/opportunities?limit=15", payload.opportunities);
+      seedCacheEntry("/api/opportunities?limit=5", payload.opportunities.slice(0, 5));
+      seedCacheEntry("/api/content", payload.content);
+      seedCacheEntry("/api/pipeline-runs?limit=50", payload.pipeline_runs);
+      seedCacheEntry("/api/pipeline-runs?limit=5", payload.pipeline_runs.slice(0, 5));
+      seedCacheEntry(
+        "/api/pipeline-runs?limit=1",
+        payload.pipeline_runs.slice(0, 1),
+        HEALTH_CACHE_TTL_MS
+      );
+      if (payload.content.length > 0) {
+        void api.contentDetail(payload.content[0].id).catch(() => undefined);
+      }
+    } catch {
+      // Graceful fallback to lightweight individual endpoints if /api/bootstrap fails
+      await Promise.allSettled([
+        api.overview(),
+        api.sovSummary(),
+        api.questions(100),
+        api.opportunities(5),
+      ]);
+      await Promise.allSettled([
+        api.sovCitations(300),
+        api.sovAnswers({ limit: 150 }),
+        api.opportunities(15),
+        api.contentList(),
+        api.pipelineRuns(50),
+      ]);
+    } finally {
+      bootstrapPromise = null;
     }
   };
 
-  setTimeout(() => {
-    const win = window as Window & {
-      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
-    };
-    if (typeof win.requestIdleCallback === "function") {
-      win.requestIdleCallback(() => void runSequential(), { timeout: 2000 });
-    } else {
-      void runSequential();
-    }
-  }, 1200);
+  if (bootstrapPromise) return;
+  bootstrapPromise = hydrateFromBootstrap();
 }
 
 export function shortModelName(model: string): string {

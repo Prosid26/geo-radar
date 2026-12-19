@@ -761,10 +761,10 @@ export default function CitationsPage() {
                                 href={c.url}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1.5 rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-1 font-mono text-[10.5px] text-[var(--accent-spruce)] hover:border-[var(--accent-spruce)] transition-colors"
+                                className="inline-flex max-w-full items-center gap-1.5 rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-1.5 font-mono text-[10.5px] text-[var(--accent-spruce)] hover:border-[var(--accent-spruce)] transition-colors break-all"
                               >
                                 <ExternalLink className="h-3 w-3 shrink-0" />
-                                <span className="truncate max-w-[260px]">
+                                <span className="break-all">
                                   {c.domain || c.url}
                                 </span>
                               </a>

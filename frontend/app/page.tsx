@@ -167,7 +167,7 @@ export default function EditorialLandingPage() {
   }, [sov, geminiKey, nemotronKey]);
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+    <div className="min-h-screen overflow-x-clip bg-[var(--bg-canvas)] text-[var(--text-primary)]">
       {/* Minimal Editorial Top Bar */}
       <header className="border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)]">
         <div className="mx-auto flex h-16 max-w-[1320px] items-center justify-between px-5 lg:px-10">
@@ -378,7 +378,7 @@ export default function EditorialLandingPage() {
           )}
 
           {/* Animated 4-Step Live Pipeline Counter Bar */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1fr_auto_1fr_auto_1fr_auto_1fr] items-center gap-5 lg:gap-2">
+          <div className="grid grid-cols-2 lg:grid-cols-[1fr_auto_1fr_auto_1fr_auto_1fr] items-center gap-4 lg:gap-2">
             {[
               {
                 icon: MessageSquareText,

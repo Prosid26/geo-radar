@@ -78,15 +78,15 @@ export function KpiCard({
           </div>
         </div>
 
-        <div className={cn("flex flex-wrap items-baseline gap-2.5", hero ? "mt-2" : "mt-2.5")}>
+        <div className={cn("flex flex-wrap items-baseline gap-2", hero ? "mt-2" : "mt-2.5")}>
           <span
             className={cn(
               "leading-none font-semibold tracking-tight tabular-nums",
               hero
-                ? "font-display text-[36px] sm:text-[42px] font-medium tracking-[-0.03em] text-[var(--accent-spruce)]"
+                ? "font-display text-[32px] sm:text-[42px] font-medium tracking-[-0.03em] text-[var(--accent-spruce)]"
                 : isAccent
-                ? "font-mono text-[26px] text-[var(--accent-spruce)]"
-                : "font-mono text-[26px] text-[var(--text-primary)]"
+                ? "font-mono text-2xl sm:text-[26px] text-[var(--accent-spruce)]"
+                : "font-mono text-2xl sm:text-[26px] text-[var(--text-primary)]"
             )}
           >
             {value}

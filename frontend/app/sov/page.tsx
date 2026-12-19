@@ -195,9 +195,101 @@ function ShareOfVoiceInner() {
     >
       {error && <ErrorState message={error} onRetry={loadData} />}
 
-      {/* Visual Podium Infographic (#2 Left · #1 Center Tallest · #3 Right) */}
+      {/* Mobile (< md): Clean Stacked Ranked Brand Cards (replaces squished podium & dumbbell) */}
+      {scoreboard.length > 0 && (
+        <section className="md:hidden border-b border-[var(--border-hairline)] pb-6 space-y-3">
+          <p className="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-[var(--text-muted)]">
+            Brand Rankings &amp; Model Split
+          </p>
+          <div className="divide-y divide-[var(--border-hairline)] border-y border-[var(--border-hairline)]">
+            {scoreboard.map((row, idx) => {
+              const gemKey = models.find((m) => m.includes("gemini")) || models[0];
+              const nemKey = models.find((m) => m.includes("nemotron")) || models[1];
+              const gemPct = gemKey ? row.perModel[gemKey] ?? 0 : 0;
+              const nemPct = nemKey ? row.perModel[nemKey] ?? 0 : 0;
+              const spread = Math.abs(gemPct - nemPct);
+              const isSelected = focusedBrand === row.brand;
+              return (
+                <button
+                  key={`mob-card-${row.brand}`}
+                  type="button"
+                  onClick={() =>
+                    setFocusedBrand((prev) => (prev === row.brand ? null : row.brand))
+                  }
+                  className={`w-full py-4 px-2 text-left transition-colors ${
+                    isSelected || row.isTarget ? "bg-[var(--accent-spruce-tint)]" : ""
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2 mb-2.5">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span
+                        className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold ${
+                          row.isTarget
+                            ? "bg-[var(--accent-spruce)] text-[var(--btn-primary-text)]"
+                            : "bg-[var(--bg-subtle)] text-[var(--text-secondary)]"
+                        }`}
+                      >
+                        #{idx + 1}
+                      </span>
+                      <span className="text-[14px] font-semibold text-[var(--text-primary)] truncate">
+                        {row.brand}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {models.length >= 2 && (
+                        <span className="rounded border border-[var(--border-hairline)] px-1.5 py-0.5 font-mono text-[9.5px] text-[var(--text-muted)] tabular-nums">
+                          {spread.toFixed(0)}pp gap
+                        </span>
+                      )}
+                      <span className="font-mono text-[13px] font-semibold text-[var(--text-primary)] tabular-nums">
+                        {row.sovPct.toFixed(1)}%
+                      </span>
+                    </div>
+                  </div>
+                  <div className="space-y-1.5">
+                    {gemKey && (
+                      <div className="flex items-center gap-2">
+                        <span className="w-12 font-mono text-[9.5px] text-[var(--accent-spruce)]">
+                          Gemini
+                        </span>
+                        <div className="h-2 flex-1 rounded-full bg-[var(--bg-subtle)] overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-[var(--accent-spruce)]"
+                            style={{ width: `${Math.min(100, gemPct)}%` }}
+                          />
+                        </div>
+                        <span className="w-9 text-right font-mono text-[10px] tabular-nums text-[var(--text-secondary)]">
+                          {gemPct.toFixed(0)}%
+                        </span>
+                      </div>
+                    )}
+                    {nemKey && (
+                      <div className="flex items-center gap-2">
+                        <span className="w-12 font-mono text-[9.5px] text-[var(--accent-ochre)]">
+                          Nemotron
+                        </span>
+                        <div className="h-2 flex-1 rounded-full bg-[var(--bg-subtle)] overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-[var(--accent-ochre)]"
+                            style={{ width: `${Math.min(100, nemPct)}%` }}
+                          />
+                        </div>
+                        <span className="w-9 text-right font-mono text-[10px] tabular-nums text-[var(--text-secondary)]">
+                          {nemPct.toFixed(0)}%
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* Desktop (md+): Visual Podium Infographic (#2 Left · #1 Center Tallest · #3 Right) */}
       {scoreboard.length >= 3 && (
-        <section className="border-b border-[var(--border-hairline)] pb-8">
+        <section className="hidden md:block border-b border-[var(--border-hairline)] pb-8">
           <p className="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-[var(--text-muted)] mb-5">
             Top 3 Brand Podium · Live Share of Voice
           </p>
@@ -289,7 +381,7 @@ function ShareOfVoiceInner() {
         const toX = (pct: number) => padLeft + (Math.max(0, Math.min(100, pct)) / 100) * trackW;
 
         return (
-          <section className="border-b border-[var(--border-hairline)] pb-8">
+          <section className="hidden md:block border-b border-[var(--border-hairline)] pb-8">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="font-display text-xl font-medium tracking-[-0.02em] text-[var(--text-primary)]">

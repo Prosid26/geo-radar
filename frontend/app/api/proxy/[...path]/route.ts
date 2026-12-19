@@ -26,22 +26,30 @@ export async function GET(
   const qs = forwardParams.toString();
   const targetUrl = `${UPSTREAM_BASE}/api/${segments.join("/")}${qs ? `?${qs}` : ""}`;
 
-  const cacheHeader = fresh
-    ? "no-store"
-    : "public, s-maxage=300, stale-while-revalidate=86400";
+  // Strip cookie & authorization headers so Vercel's CDN never bypasses edge caching
+  const upstreamHeaders = new Headers();
+  upstreamHeaders.set("Accept", "application/json");
 
   try {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 20_000);
 
-    const upstreamRes = await fetch(targetUrl, {
-      method: "GET",
-      headers: {
-        Accept: "application/json",
-      },
-      signal: controller.signal,
-      cache: "no-store",
-    });
+    const upstreamRes = await fetch(
+      targetUrl,
+      fresh
+        ? {
+            method: "GET",
+            headers: upstreamHeaders,
+            signal: controller.signal,
+            cache: "no-store",
+          }
+        : {
+            method: "GET",
+            headers: upstreamHeaders,
+            signal: controller.signal,
+            next: { revalidate: 300 },
+          }
+    );
     clearTimeout(timeoutId);
 
     const bodyText = await upstreamRes.text();
@@ -58,12 +66,25 @@ export async function GET(
       });
     }
 
+    if (fresh) {
+      return new NextResponse(bodyText, {
+        status: 200,
+        headers: {
+          "Content-Type": contentType,
+          "Cache-Control": "no-store",
+          "X-Geo-Radar-Proxy": "bypass",
+        },
+      });
+    }
+
     return new NextResponse(bodyText, {
       status: 200,
       headers: {
         "Content-Type": contentType,
-        "Cache-Control": cacheHeader,
-        "X-Geo-Radar-Proxy": fresh ? "bypass" : "swr",
+        "Cache-Control": "public, max-age=60, s-maxage=300, stale-while-revalidate=86400",
+        "CDN-Cache-Control": "public, s-maxage=300, stale-while-revalidate=86400",
+        "Vercel-CDN-Cache-Control": "public, s-maxage=300, stale-while-revalidate=86400",
+        "X-Geo-Radar-Proxy": "edge-swr",
       },
     });
   } catch (err) {

@@ -81,18 +81,7 @@ def warm_geo_cache_sync() -> None:
         t0 = time.monotonic()
         # Run coroutine handlers inside an isolated event loop in this worker thread
         async def _populate() -> None:
-            await get_overview(db=db)
-            await list_questions(skip=0, limit=100, db=db)
-            await list_questions(skip=0, limit=50, db=db)
-            await get_sov_summary(run_id=None, db=db)
-            await get_sov_citations(limit=300, model=None, db=db)
-            await get_sov_citations(limit=100, model=None, db=db)
-            await get_sov_answers(skip=0, limit=150, model=None, question_id=None, db=db)
-            await get_sov_answers(skip=0, limit=50, model=None, question_id=None, db=db)
-            await get_opportunities(limit=30, db=db)
-            await get_opportunities(limit=15, db=db)
-            await get_opportunities(limit=5, db=db)
-            await list_content_drafts(db=db)
+            await get_bootstrap(fresh=None, db=db)
 
         asyncio.run(_populate())
         log.info(
@@ -129,6 +118,32 @@ def _extract_rank(snippet: Optional[str]) -> Optional[int]:
         return None
     m = re.match(r"\[rank=(\d+)\]", snippet)
     return int(m.group(1)) if m else None
+
+
+# ---------------------------------------------------------------------------
+# GET /api/bootstrap — single GZipped snapshot hydrating all 7 routes
+# ---------------------------------------------------------------------------
+@overview_router.get("/bootstrap")
+async def get_bootstrap(fresh: Optional[int] = Query(None), db: Session = Depends(get_db)):
+    cache_key = "bootstrap"
+    if fresh != 1:
+        cached = _cache_get(cache_key)
+        if cached is not None:
+            return cached
+
+    from app.api.routes.pipeline_runs import list_pipeline_runs
+
+    payload = {
+        "overview": await get_overview(fresh=fresh, db=db),
+        "questions": await list_questions(skip=0, limit=100, fresh=fresh, db=db),
+        "sov_summary": await get_sov_summary(run_id=None, fresh=fresh, db=db),
+        "citations": await get_sov_citations(limit=300, model=None, fresh=fresh, db=db),
+        "answers": await get_sov_answers(skip=0, limit=150, model=None, question_id=None, fresh=fresh, db=db),
+        "opportunities": await get_opportunities(limit=15, fresh=fresh, db=db),
+        "content": await list_content_drafts(fresh=fresh, db=db),
+        "pipeline_runs": await list_pipeline_runs(skip=0, limit=50, status=None, fresh=fresh, db=db),
+    }
+    return _cache_set(cache_key, payload)
 
 
 # ---------------------------------------------------------------------------

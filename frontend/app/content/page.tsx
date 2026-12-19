@@ -225,7 +225,46 @@ function ContentComplianceInner() {
           {loading && scatterData.length === 0 ? (
             <Skeleton className="h-[280px] w-full" />
           ) : (
-            <div className="h-[280px] w-full">
+            <>
+              {/* Mobile (< md): Ranked Priority List (tap to open matching draft) */}
+              <div className="md:hidden divide-y divide-[var(--border-hairline)] border-y border-[var(--border-hairline)]">
+                {scatterData.slice(0, 6).map((item, idx) => (
+                  <button
+                    key={`mob-opp-${item.clusterId}`}
+                    type="button"
+                    disabled={!item.draftId}
+                    onClick={() => {
+                      if (item.draftId) void selectDraft(item.draftId);
+                    }}
+                    className={`flex min-h-[48px] w-full items-center justify-between gap-3 py-3.5 px-2 text-left transition-colors ${
+                      item.draftId && item.draftId === selectedId
+                        ? "bg-[var(--accent-spruce-tint)]"
+                        : item.hasDraft
+                        ? "hover:bg-[var(--bg-subtle-soft)]"
+                        : "opacity-75"
+                    }`}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[13px] font-medium text-[var(--text-primary)] truncate">
+                        <span className="mr-1.5 font-mono text-[10px] text-[var(--text-muted)]">
+                          0{idx + 1}
+                        </span>
+                        {item.name}
+                      </p>
+                      <p className="mt-0.5 font-mono text-[10px] text-[var(--text-muted)] tabular-nums">
+                        {item.demand} mentions · {item.gap}% gap
+                        {item.hasDraft ? " · Draft ready" : ""}
+                      </p>
+                    </div>
+                    <span className="shrink-0 font-mono text-[11px] font-semibold text-[var(--accent-spruce)] tabular-nums">
+                      {item.score.toFixed(1)}
+                    </span>
+                  </button>
+                ))}
+              </div>
+
+              {/* Desktop (md+): Quadrant Opportunity Matrix Scatter Chart */}
+              <div className="hidden md:block h-[280px] w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <ScatterChart margin={{ top: 18, right: 20, left: -10, bottom: 12 }}>
                   <CartesianGrid
@@ -328,6 +367,7 @@ function ContentComplianceInner() {
                 </ScatterChart>
               </ResponsiveContainer>
             </div>
+            </>
           )}
         </div>
 

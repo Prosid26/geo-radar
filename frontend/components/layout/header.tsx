@@ -37,10 +37,10 @@ export function Header({
         sidebarCollapsed ? "lg:left-[72px]" : "lg:left-64"
       )}
     >
-      <div className="flex items-center gap-3 min-w-0">
+      <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1 pr-2">
         <button
           onClick={onMenuClick}
-          className="lg:hidden flex h-8 w-8 shrink-0 items-center justify-center border border-[var(--border-hairline)] text-[var(--text-secondary)] hover:border-[var(--text-primary)] hover:text-[var(--text-primary)] rounded-md"
+          className="lg:hidden flex h-10 w-10 shrink-0 items-center justify-center border border-[var(--border-hairline)] text-[var(--text-secondary)] hover:border-[var(--text-primary)] hover:text-[var(--text-primary)] rounded-md"
           aria-label="Open menu"
         >
           <Menu className="h-4 w-4" />
@@ -56,7 +56,7 @@ export function Header({
         </div>
       </div>
 
-      <div className="flex items-center gap-2 shrink-0">
+      <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
         {onOpenCommand && (
           <button
             type="button"

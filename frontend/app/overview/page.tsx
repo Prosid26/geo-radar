@@ -612,7 +612,73 @@ export default function OverviewCommandCenterPage() {
               No SoV answers recorded yet.
             </div>
           ) : (
-            <div className="h-[320px] w-full">
+            <>
+              {/* Mobile (< md): Crisp Native Stacked Brand SoV Bar List */}
+              <div className="md:hidden divide-y divide-[var(--border-hairline)] border-y border-[var(--border-hairline)]">
+                {chartData.map((entry) => (
+                  <Link
+                    key={`mob-${entry.brand}`}
+                    href={`/sov?brand=${encodeURIComponent(entry.brand)}`}
+                    className={`block py-3.5 px-2 transition-colors ${
+                      entry.isTarget ? "bg-[var(--accent-spruce-tint)]" : ""
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2 text-xs mb-2">
+                      <span
+                        className={`font-semibold truncate ${
+                          entry.isTarget
+                            ? "text-[var(--accent-spruce)]"
+                            : "text-[var(--text-primary)]"
+                        }`}
+                      >
+                        #{entry.rank} {entry.brand}
+                      </span>
+                      <span className="font-mono text-[11px] text-[var(--text-secondary)] tabular-nums shrink-0">
+                        {entry.avgSov.toFixed(1)}% avg
+                      </span>
+                    </div>
+                    <div className="space-y-1.5">
+                      {geminiKey && (
+                        <div className="flex items-center gap-2">
+                          <span className="w-8 font-mono text-[9.5px] text-[var(--text-muted)]">G</span>
+                          <div className="h-2 flex-1 rounded-full bg-[var(--bg-subtle)] overflow-hidden">
+                            <div
+                              className="h-full rounded-full"
+                              style={{
+                                width: `${Math.min(100, entry.gemini)}%`,
+                                backgroundColor: entry.isTarget ? palette.spruce : palette.compA,
+                              }}
+                            />
+                          </div>
+                          <span className="w-10 text-right font-mono text-[10px] tabular-nums text-[var(--text-secondary)]">
+                            {entry.gemini.toFixed(0)}%
+                          </span>
+                        </div>
+                      )}
+                      {nemotronKey && (
+                        <div className="flex items-center gap-2">
+                          <span className="w-8 font-mono text-[9.5px] text-[var(--text-muted)]">N</span>
+                          <div className="h-2 flex-1 rounded-full bg-[var(--bg-subtle)] overflow-hidden">
+                            <div
+                              className="h-full rounded-full"
+                              style={{
+                                width: `${Math.min(100, entry.nemotron)}%`,
+                                backgroundColor: entry.isTarget ? palette.ochre : palette.compB,
+                              }}
+                            />
+                          </div>
+                          <span className="w-10 text-right font-mono text-[10px] tabular-nums text-[var(--text-secondary)]">
+                            {entry.nemotron.toFixed(0)}%
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  </Link>
+                ))}
+              </div>
+
+              {/* Desktop (md+): Recharts Grouped Horizontal Bar Chart */}
+              <div className="hidden md:block h-[320px] w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart
                   data={chartData}
@@ -773,6 +839,7 @@ export default function OverviewCommandCenterPage() {
                 </BarChart>
               </ResponsiveContainer>
             </div>
+            </>
           )}
         </div>
 

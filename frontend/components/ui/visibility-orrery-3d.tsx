@@ -133,6 +133,15 @@ export default function VisibilityOrrery3D({
   const [activeReadout, setActiveReadout] = React.useState<MonolithReadout | null>(null);
   const [pinnedBrand, setPinnedBrand] = React.useState<string | null>(null);
   const [isDragging, setIsDragging] = React.useState(false);
+  const [isMobileView, setIsMobileView] = React.useState<boolean | null>(null);
+
+  React.useEffect(() => {
+    const mq = window.matchMedia("(max-width: 767px)");
+    const sync = () => setIsMobileView(mq.matches);
+    sync();
+    mq.addEventListener?.("change", sync);
+    return () => mq.removeEventListener?.("change", sync);
+  }, []);
 
   const displayReadout = activeReadout ?? defaultReadout;
 
@@ -145,6 +154,8 @@ export default function VisibilityOrrery3D({
   );
 
   React.useEffect(() => {
+    // Skip Three.js/WebGL completely on mobile viewports (< 768px) or before media check
+    if (isMobileView !== false) return;
     const container = containerRef.current;
     if (!container) return;
 
@@ -858,7 +869,7 @@ export default function VisibilityOrrery3D({
       }
       cleanupScene?.();
     };
-  }, [brandsKey, compact, isDark]);
+  }, [brandsKey, compact, isDark, isMobileView]);
 
   const handleTogglePin = (brandName: string) => {
     const next = pinnedBrand === brandName ? null : brandName;
@@ -887,15 +898,115 @@ export default function VisibilityOrrery3D({
         <span className="tabular-nums">{signalCount} Signals</span>
       </div>
 
-      {/* WebGL Canvas Host */}
-      <div
-        ref={containerRef}
-        className={
-          compact
-            ? "h-[260px] sm:h-[320px] w-full touch-pan-y"
-            : "h-[280px] sm:h-[380px] lg:h-[440px] w-full touch-pan-y"
-        }
-      />
+      {/* Mobile (< 768px): Zero-Lag Editorial SVG/CSS Monolith Bar Stage (No WebGL) */}
+      {isMobileView === true ? (
+        <div
+          className={`flex flex-col justify-end px-4 pt-12 pb-16 ${
+            compact ? "min-h-[250px]" : "min-h-[270px]"
+          }`}
+        >
+          {rankedReadouts.length > 0 ? (
+            <div className="flex items-end justify-between gap-2 border-b border-[var(--border-hairline)] pb-2">
+              {(() => {
+                const maxPct = Math.max(...rankedReadouts.map((r) => r.sovPct), 1);
+                return rankedReadouts.map((item) => {
+                  const barH = Math.max(24, Math.round((item.sovPct / maxPct) * 124));
+                  const isActive = displayReadout?.brand === item.brand;
+                  return (
+                    <button
+                      key={item.brand}
+                      type="button"
+                      onClick={() => handleTogglePin(item.brand)}
+                      className="flex flex-1 min-w-0 flex-col items-center justify-end gap-1.5 min-h-[44px] focus:outline-none"
+                      aria-label={`${item.brand}: ${item.sovPct.toFixed(1)}% SoV`}
+                    >
+                      <span
+                        className={`font-mono text-[9.5px] font-semibold tabular-nums ${
+                          item.isTarget
+                            ? isDark
+                              ? "text-[#26C6C1]"
+                              : "text-[#00767A]"
+                            : isDark
+                            ? "text-[#9DB3B6]"
+                            : "text-[#475B5E]"
+                        }`}
+                      >
+                        {item.sovPct.toFixed(0)}%
+                      </span>
+                      <div
+                        className={`relative w-full max-w-[38px] rounded-t-md transition-all ${
+                          isActive
+                            ? isDark
+                              ? "ring-2 ring-[#26C6C1]"
+                              : "ring-2 ring-[#00767A]"
+                            : ""
+                        }`}
+                        style={{
+                          height: `${barH}px`,
+                          backgroundColor: item.isTarget
+                            ? isDark
+                              ? "#008B8F"
+                              : "#00767A"
+                            : isDark
+                            ? "#2B464C"
+                            : "#6E8285",
+                        }}
+                      >
+                        {/* Accent top bevel cap */}
+                        <span
+                          className="absolute inset-x-0 top-0 h-[3px] rounded-t-md"
+                          style={{
+                            backgroundColor: item.isTarget
+                              ? isDark
+                                ? "#3FE0D0"
+                                : "#26C6C1"
+                              : isDark
+                              ? "#E8AC54"
+                              : "#C5832B",
+                          }}
+                        />
+                        {item.isTarget && (
+                          <span
+                            className="absolute inset-y-3 left-1/2 w-[2px] -translate-x-1/2 rounded-full opacity-90"
+                            style={{ backgroundColor: isDark ? "#3FE0D0" : "#B3EBEB" }}
+                          />
+                        )}
+                      </div>
+                      <span
+                        className={`w-full truncate text-center text-[9.5px] font-medium ${
+                          item.isTarget
+                            ? isDark
+                              ? "text-[#F1F6F5]"
+                              : "text-[#0E2023]"
+                            : isDark
+                            ? "text-[#6A8286]"
+                            : "text-[#738588]"
+                        }`}
+                      >
+                        {item.brand.split(" ")[0]}
+                      </span>
+                    </button>
+                  );
+                });
+              })()}
+            </div>
+          ) : (
+            <div className="py-16 text-center font-mono text-[10.5px] text-[var(--text-muted)]">
+              Loading brand monoliths…
+            </div>
+          )}
+        </div>
+      ) : (
+        /* Desktop (md+): Interactive Three.js WebGL Stage */
+        <div
+          ref={containerRef}
+          className={
+            compact
+              ? "h-[320px] w-full touch-pan-y"
+              : "h-[380px] lg:h-[440px] w-full touch-pan-y"
+          }
+        />
+      )}
 
       {/* Always-Visible Bottom Readout & Minimal Hint */}
       <div className="pointer-events-none absolute bottom-3 left-3.5 right-3.5 z-10 flex flex-wrap items-end justify-between gap-2.5">

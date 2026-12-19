@@ -104,8 +104,48 @@ export function TopicBubbleMap({
         )}
       </div>
 
-      {/* Asymmetric Proportional Editorial Treemap (1px hairline grid) */}
-      <div className="grid grid-cols-2 lg:grid-cols-12 gap-px bg-[var(--border-hairline)] border border-[var(--border-hairline)] min-h-[260px]">
+      {/* Mobile (< sm): Full-Width Proportional Clickable Theme Rows */}
+      <div className="sm:hidden divide-y divide-[var(--border-hairline)] border-y border-[var(--border-hairline)]">
+        {visibleTopics.map((item, idx) => {
+          const layout = TILE_LAYOUTS[idx] ?? TILE_LAYOUTS[TILE_LAYOUTS.length - 1];
+          const isSelected = selectedTheme === item.theme;
+          const fillPct = Math.max(8, Math.round((item.mentions / maxMentions) * 100));
+          const rankLabel = String(idx + 1).padStart(2, "0");
+          return (
+            <button
+              key={`mob-${item.theme}`}
+              type="button"
+              onClick={() =>
+                onSelectTheme(selectedTheme === item.theme ? null : item.theme)
+              }
+              className={`flex min-h-[48px] w-full flex-col gap-2 py-3.5 px-2 text-left transition-colors ${
+                isSelected ? "bg-[var(--accent-spruce-tint)]" : ""
+              }`}
+            >
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="text-[13.5px] font-medium text-[var(--text-primary)] truncate">
+                  <span className={`mr-2 font-mono text-[10.5px] ${layout.accentText}`}>
+                    {rankLabel}
+                  </span>
+                  {item.theme}
+                </span>
+                <span className="shrink-0 font-mono text-[10.5px] text-[var(--text-secondary)] tabular-nums">
+                  {item.mentions} · {item.pctOfSignals}%
+                </span>
+              </div>
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]">
+                <div
+                  className="h-full rounded-full"
+                  style={{ width: `${fillPct}%`, backgroundColor: layout.barColor }}
+                />
+              </div>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Desktop (sm+): Asymmetric Proportional Editorial Treemap (1px hairline grid) */}
+      <div className="hidden sm:grid sm:grid-cols-2 lg:grid-cols-12 gap-px bg-[var(--border-hairline)] border border-[var(--border-hairline)] min-h-[260px]">
         {visibleTopics.map((item, idx) => {
           const layout = TILE_LAYOUTS[idx] ?? TILE_LAYOUTS[TILE_LAYOUTS.length - 1];
           const isSelected = selectedTheme === item.theme;
