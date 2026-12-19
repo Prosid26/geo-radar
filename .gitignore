@@ -51,6 +51,9 @@ yarn-error.log*
 coverage/
 .nyc_output/
 
+# Demo recording utility & video outputs
+demo/
+
 # Misc
 *.tgz
 .cache/
